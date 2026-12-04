@@ -1,3 +1,11 @@
+## [1.68.5](https://github.com/timunrau/rum1n8/compare/v1.68.4...v1.68.5) (2026-12-04)
+
+
+### Bug Fixes
+
+* apply Alpine security updates to frontend images ([2b9e7e9](https://github.com/timunrau/rum1n8/commit/2b9e7e9a199069b3f40e5f0c86fad8e4edaf4424))
+* harden Android archive handling ([8478056](https://github.com/timunrau/rum1n8/commit/84780567b0dd69896184b69c04ea21511da5bbb7))
+
 ## [1.68.4](https://github.com/timunrau/rum1n8/compare/v1.68.3...v1.68.4) (2026-12-04)
 
 ## [1.68.3](https://github.com/timunrau/rum1n8/compare/v1.68.2...v1.68.3) (2026-12-04)
