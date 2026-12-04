@@ -27,7 +27,16 @@ npm run twa:setup
 npm run twa:doctor
 ```
 
-On first use, Bubblewrap offers to install its required JDK 17 and Android SDK. Review and accept the Android SDK terms yourself. Alternatively, configure existing installations with Bubblewrap's `updateConfig` command. Android Studio, `adb`, a current TWA-capable browser, and physical Android hardware are required for the acceptance gates.
+Install JDK 17 from your JDK vendor and install the Android SDK through Android Studio's SDK Manager. Review the Android SDK terms during that setup. Before running `npm run twa:doctor`, put the installed paths in `~/.bubblewrap/config.json`. On macOS, use the JDK bundle directory that contains `Contents/Home` as `jdkPath`.
+
+```json
+{
+  "jdkPath": "/absolute/path/to/jdk-17",
+  "androidSdkPath": "/absolute/path/to/android-sdk"
+}
+```
+
+Keep workstation toolchain setup separate from release signing. The project's Bubblewrap commands require both paths in this file before starting. Android Studio, `adb`, a current TWA-capable browser, and physical Android hardware are required for the acceptance gates.
 
 ## Verify and regenerate
 
