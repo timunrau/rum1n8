@@ -28,7 +28,8 @@ RUN npm run build:app \
     && test ! -e dist-app/voice-model
 
 FROM nginx:alpine
-RUN rm -rf /usr/share/nginx/html/*
+RUN apk upgrade --no-cache \
+    && rm -rf /usr/share/nginx/html/*
 COPY --from=builder /workspace/dist-app/ /usr/share/nginx/html/
 COPY --from=builder /tmp/default.conf /etc/nginx/conf.d/default.conf
 RUN nginx -t
