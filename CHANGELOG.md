@@ -1,3 +1,10 @@
+# [1.69.0](https://github.com/timunrau/rum1n8/compare/v1.68.8...v1.69.0) (2026-12-21)
+
+
+### Features
+
+* route production WebDAV sync through standalone proxy ([46684e7](https://github.com/timunrau/rum1n8/commit/46684e784b4b43ff023fbdc1946a9a4805fabc8d))
+
 ## [1.68.8](https://github.com/timunrau/rum1n8/compare/v1.68.7...v1.68.8) (2026-12-21)
 
 ## [1.68.7](https://github.com/timunrau/rum1n8/compare/v1.68.6...v1.68.7) (2026-12-21)
