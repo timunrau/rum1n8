@@ -244,6 +244,42 @@ export function createHtmlMetadataPlugin(metadata, pages) {
   }
 }
 
+const SITE_HEADERS = [
+  '/*',
+  '  X-Frame-Options: SAMEORIGIN',
+  '  X-Content-Type-Options: nosniff',
+  '',
+  '/assets/*',
+  '  Cache-Control: public, max-age=31536000, immutable',
+  '',
+  '/marketing/*',
+  '  Cache-Control: public, max-age=2592000',
+  '',
+  '/icons/*',
+  '  Cache-Control: public, max-age=2592000',
+  '',
+].join('\n')
+
+function buildSiteRedirects(pages) {
+  const redirects = [
+    '/index.html / 301',
+    '/home / 301',
+    '/home/ / 301',
+    '/home/index.html / 301',
+    '/about / 301',
+    '/about/ / 301',
+    '/about/index.html / 301',
+    '/privacy.html /privacy/ 301',
+  ]
+  for (const page of pages) {
+    if (page.path === '/') continue
+    const withoutTrailingSlash = page.path.replace(/\/$/, '')
+    redirects.push(`${withoutTrailingSlash} ${page.path} 301`)
+    redirects.push(`${page.path}index.html ${page.path} 301`)
+  }
+  return `${redirects.join('\n')}\n`
+}
+
 export function createMarketingFilesPlugin(metadata, pages) {
   return {
     name: 'rum1n8-marketing-files',
@@ -263,6 +299,16 @@ export function createMarketingFilesPlugin(metadata, pages) {
         type: 'asset',
         fileName: 'sitemap.xml',
         source: `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`,
+      })
+      this.emitFile({
+        type: 'asset',
+        fileName: '_redirects',
+        source: buildSiteRedirects(pages),
+      })
+      this.emitFile({
+        type: 'asset',
+        fileName: '_headers',
+        source: SITE_HEADERS,
       })
       this.emitFile({ type: 'asset', fileName: 'health', source: 'healthy\n' })
     },

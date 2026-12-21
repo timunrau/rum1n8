@@ -3,6 +3,7 @@ import { relative, resolve } from 'node:path'
 
 const appDir = resolve('dist-app')
 const siteDir = resolve('dist-site')
+const siteOnly = process.argv.includes('--site-only')
 const failures = []
 
 function check(condition, message) {
@@ -42,16 +43,18 @@ async function listFiles(root) {
   return files
 }
 
-for (const path of [
-  'app/index.html',
-  'manifest.webmanifest',
-  'sw.js',
-  'registerSW.js',
-  'gdrive-callback.html',
-  '.well-known/assetlinks.json',
-  'health',
-]) {
-  check(await exists(resolve(appDir, path)), `App build is missing ${path}.`)
+if (!siteOnly) {
+  for (const path of [
+    'app/index.html',
+    'manifest.webmanifest',
+    'sw.js',
+    'registerSW.js',
+    'gdrive-callback.html',
+    '.well-known/assetlinks.json',
+    'health',
+  ]) {
+    check(await exists(resolve(appDir, path)), `App build is missing ${path}.`)
+  }
 }
 
 for (const path of [
@@ -65,6 +68,8 @@ for (const path of [
   'robots.txt',
   'sitemap.xml',
   'health',
+  '_redirects',
+  '_headers',
 ]) {
   check(await exists(resolve(siteDir, path)), `Marketing build is missing ${path}.`)
 }
@@ -80,38 +85,42 @@ for (const path of [
   check(!(await exists(resolve(siteDir, path))), `Marketing build must not contain ${path}.`)
 }
 
-for (const path of [
-  'index.html',
-  'memorization-is-a-spiritual-life-hack/index.html',
-  'tips-for-memorizing-scripture/index.html',
-  'spaced-repetition/index.html',
-  'import/biblememory/index.html',
-  'privacy/index.html',
-  'robots.txt',
-  'sitemap.xml',
-]) {
-  check(!(await exists(resolve(appDir, path))), `App build must not contain marketing artifact ${path}.`)
-}
+if (!siteOnly) {
+  for (const path of [
+    'index.html',
+    'memorization-is-a-spiritual-life-hack/index.html',
+    'tips-for-memorizing-scripture/index.html',
+    'spaced-repetition/index.html',
+    'import/biblememory/index.html',
+    'privacy/index.html',
+    'robots.txt',
+    'sitemap.xml',
+    '_redirects',
+    '_headers',
+  ]) {
+    check(!(await exists(resolve(appDir, path))), `App build must not contain marketing artifact ${path}.`)
+  }
 
-check(!(await exists(resolve(appDir, 'voice-model'))), 'App build must not ship retired voice model assets.')
-for (const path of await listFiles(appDir)) {
-  check(!/(?:asr-worker|pcm-capture|sherpa|zipformer)/i.test(relative(appDir, path)),
-    `App build must not ship retired recognition assets: ${relative(appDir, path)}.`)
-}
+  check(!(await exists(resolve(appDir, 'voice-model'))), 'App build must not ship retired voice model assets.')
+  for (const path of await listFiles(appDir)) {
+    check(!/(?:asr-worker|pcm-capture|sherpa|zipformer)/i.test(relative(appDir, path)),
+      `App build must not ship retired recognition assets: ${relative(appDir, path)}.`)
+  }
 
-const manifest = JSON.parse(await readText(resolve(appDir, 'manifest.webmanifest'), 'App manifest') || '{}')
-check(manifest.id === '/', 'Manifest id must be /.')
-check(manifest.scope === '/', 'Manifest scope must be /.')
-check(manifest.start_url === '/app/', 'Manifest start_url must be /app/.')
-check(manifest.name === 'Ruminate: Bible Memory', 'Manifest name must be Ruminate: Bible Memory.')
-check(manifest.short_name === 'Ruminate', 'Manifest short_name must be Ruminate.')
-check(manifest.screenshots?.length === 3, 'Manifest must retain exactly three screenshots.')
+  const manifest = JSON.parse(await readText(resolve(appDir, 'manifest.webmanifest'), 'App manifest') || '{}')
+  check(manifest.id === '/', 'Manifest id must be /.')
+  check(manifest.scope === '/', 'Manifest scope must be /.')
+  check(manifest.start_url === '/app/', 'Manifest start_url must be /app/.')
+  check(manifest.name === 'Ruminate: Bible Memory', 'Manifest name must be Ruminate: Bible Memory.')
+  check(manifest.short_name === 'Ruminate', 'Manifest short_name must be Ruminate.')
+  check(manifest.screenshots?.length === 3, 'Manifest must retain exactly three screenshots.')
 
-const sw = await readText(resolve(appDir, 'sw.js'), 'App service worker')
-check(sw.includes('/app/index.html'), 'Service worker must navigate-fallback to /app/index.html.')
-check(sw.includes('allowlist:[/^\\/app'), 'Service worker fallback must be allowlisted to /app/.')
-for (const route of ['memorization-is-a-spiritual-life-hack', 'tips-for-memorizing-scripture', 'spaced-repetition', 'import/biblememory', 'privacy/index.html']) {
-  check(!sw.includes(route), `Service worker must not precache marketing route ${route}.`)
+  const sw = await readText(resolve(appDir, 'sw.js'), 'App service worker')
+  check(sw.includes('/app/index.html'), 'Service worker must navigate-fallback to /app/index.html.')
+  check(sw.includes('allowlist:[/^\\/app'), 'Service worker fallback must be allowlisted to /app/.')
+  for (const route of ['memorization-is-a-spiritual-life-hack', 'tips-for-memorizing-scripture', 'spaced-repetition', 'import/biblememory', 'privacy/index.html']) {
+    check(!sw.includes(route), `Service worker must not precache marketing route ${route}.`)
+  }
 }
 
 const expectedPages = [
@@ -152,15 +161,43 @@ check(!/\$\{RUM1N8_|%[A-Z][A-Z_]+%|__MARKETING_ORIGIN__/.test(siteText), 'Market
 check(!siteText.includes('createApp('), 'Marketing build unexpectedly contains the Vue application.')
 check(!siteText.includes('vite-plugin-pwa'), 'Marketing build unexpectedly contains PWA code.')
 
-const appTextFiles = (await listFiles(appDir)).filter((path) => /\.(?:html|js|css|json|webmanifest)$/.test(path))
-const appText = (await Promise.all(appTextFiles.map((path) => readFile(path, 'utf8')))).join('\n')
-check(!/getUserMedia|sherpa-onnx|asr-worker|pcm-capture/.test(appText), 'App build must not contain retired voice capture or recognition code.')
-const appAnalyticsId = process.env.VITE_UMAMI_WEBSITE_ID
-const marketingAnalyticsId = process.env.VITE_UMAMI_MARKETING_WEBSITE_ID
-if (appAnalyticsId) check(appText.includes(appAnalyticsId), 'App build does not contain its configured analytics ID.')
-if (marketingAnalyticsId) check(!appText.includes(marketingAnalyticsId), 'App build contains the marketing analytics ID.')
-if (marketingAnalyticsId) check(siteText.includes(marketingAnalyticsId), 'Marketing build does not contain its configured analytics ID.')
-if (appAnalyticsId) check(!siteText.includes(appAnalyticsId), 'Marketing build contains the app analytics ID.')
+const redirects = await readText(resolve(siteDir, '_redirects'), 'Marketing redirects')
+for (const rule of [
+  '/index.html / 301',
+  '/home / 301',
+  '/home/index.html / 301',
+  '/about / 301',
+  '/about/ / 301',
+  '/privacy.html /privacy/ 301',
+  '/privacy /privacy/ 301',
+  '/privacy/index.html /privacy/ 301',
+  '/spaced-repetition /spaced-repetition/ 301',
+  '/spaced-repetition/index.html /spaced-repetition/ 301',
+  '/import/biblememory /import/biblememory/ 301',
+  '/memorization-is-a-spiritual-life-hack /memorization-is-a-spiritual-life-hack/ 301',
+  '/tips-for-memorizing-scripture /tips-for-memorizing-scripture/ 301',
+]) {
+  check(redirects.includes(rule), `Marketing redirects are missing "${rule}".`)
+}
+const headers = await readText(resolve(siteDir, '_headers'), 'Marketing headers')
+check(headers.includes('X-Frame-Options: SAMEORIGIN'), 'Marketing headers are missing X-Frame-Options.')
+check(headers.includes('X-Content-Type-Options: nosniff'), 'Marketing headers are missing X-Content-Type-Options.')
+check(headers.includes('/assets/*\n  Cache-Control: public, max-age=31536000, immutable'), 'Marketing headers are missing immutable asset caching.')
+
+if (!siteOnly) {
+  const appTextFiles = (await listFiles(appDir)).filter((path) => /\.(?:html|js|css|json|webmanifest)$/.test(path))
+  const appText = (await Promise.all(appTextFiles.map((path) => readFile(path, 'utf8')))).join('\n')
+  check(!/getUserMedia|sherpa-onnx|asr-worker|pcm-capture/.test(appText), 'App build must not contain retired voice capture or recognition code.')
+  const appAnalyticsId = process.env.VITE_UMAMI_WEBSITE_ID
+  const marketingAnalyticsId = process.env.VITE_UMAMI_MARKETING_WEBSITE_ID
+  if (appAnalyticsId) check(appText.includes(appAnalyticsId), 'App build does not contain its configured analytics ID.')
+  if (marketingAnalyticsId) check(!appText.includes(marketingAnalyticsId), 'App build contains the marketing analytics ID.')
+  if (marketingAnalyticsId) check(siteText.includes(marketingAnalyticsId), 'Marketing build does not contain its configured analytics ID.')
+  if (appAnalyticsId) check(!siteText.includes(appAnalyticsId), 'Marketing build contains the app analytics ID.')
+} else {
+  const marketingAnalyticsId = process.env.VITE_UMAMI_MARKETING_WEBSITE_ID
+  if (marketingAnalyticsId) check(siteText.includes(marketingAnalyticsId), 'Marketing build does not contain its configured analytics ID.')
+}
 
 if (failures.length) {
   console.error('Build verification failed:')
@@ -168,4 +205,4 @@ if (failures.length) {
   process.exit(1)
 }
 
-console.log('App and marketing build boundaries verified.')
+console.log(siteOnly ? 'Marketing build boundaries verified.' : 'App and marketing build boundaries verified.')

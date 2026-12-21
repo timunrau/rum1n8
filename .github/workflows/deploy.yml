@@ -111,37 +111,6 @@ jobs:
           cache-from: type=gha,scope=app
           cache-to: type=gha,mode=max,scope=app
 
-  build-site:
-    needs: release
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      packages: write
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ needs.release.outputs.sha }}
-      - uses: docker/login-action@v4
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: docker/setup-buildx-action@v4
-      - name: Build and publish marketing SHA
-        uses: docker/build-push-action@v7
-        with:
-          context: .
-          file: ./Dockerfile.site
-          push: true
-          tags: ghcr.io/timunrau/rum1n8-site:${{ needs.release.outputs.sha }}
-          build-args: |
-            VITE_UMAMI_SCRIPT_URL=${{ secrets.VITE_UMAMI_SCRIPT_URL }}
-            VITE_UMAMI_MARKETING_WEBSITE_ID=${{ secrets.VITE_UMAMI_MARKETING_WEBSITE_ID }}
-            VITE_APP_URL=${{ secrets.VITE_APP_URL }}
-            VITE_MARKETING_URL=${{ secrets.VITE_MARKETING_URL }}
-          cache-from: type=gha,scope=site
-          cache-to: type=gha,mode=max,scope=site
-
   build-proxy:
     needs: release
     runs-on: ubuntu-latest
@@ -169,7 +138,7 @@ jobs:
           cache-to: type=gha,mode=max,scope=proxy
 
   verify-and-promote:
-    needs: [release, build-app, build-site, build-proxy]
+    needs: [release, build-app, build-proxy]
     runs-on: ubuntu-latest
     permissions:
       packages: write
@@ -189,21 +158,10 @@ jobs:
       - name: Pull immutable images
         run: |
           docker pull "ghcr.io/timunrau/rum1n8-app:$SHA"
-          docker pull "ghcr.io/timunrau/rum1n8-site:$SHA"
           docker pull "ghcr.io/timunrau/rum1n8-proxy:$SHA"
 
       - name: Assert image boundaries
         run: |
-          docker run --rm --entrypoint sh "ghcr.io/timunrau/rum1n8-site:$SHA" -c '
-            test -f /usr/share/nginx/html/index.html
-            test -f /usr/share/nginx/html/privacy/index.html
-            test -f /usr/share/nginx/html/marketing/screenshot-empty.png
-            test ! -e /usr/share/nginx/html/app/index.html
-            test ! -e /usr/share/nginx/html/manifest.webmanifest
-            test ! -e /usr/share/nginx/html/sw.js
-            test ! -e /usr/share/nginx/html/registerSW.js
-            test ! -e /usr/share/nginx/html/gdrive-callback.html
-          '
           docker run --rm --entrypoint sh "ghcr.io/timunrau/rum1n8-app:$SHA" -c '
             test -f /usr/share/nginx/html/app/index.html
             test -f /usr/share/nginx/html/manifest.webmanifest
@@ -214,13 +172,10 @@ jobs:
 
       - name: Smoke-test frontend images
         run: |
-          trap 'docker rm -f rum1n8-smoke-app rum1n8-smoke-site >/dev/null 2>&1 || true' EXIT
+          trap 'docker rm -f rum1n8-smoke-app >/dev/null 2>&1 || true' EXIT
           docker run -d --name rum1n8-smoke-app -p 127.0.0.1:18080:80 "ghcr.io/timunrau/rum1n8-app:$SHA"
-          docker run -d --name rum1n8-smoke-site -p 127.0.0.1:18081:80 "ghcr.io/timunrau/rum1n8-site:$SHA"
           for attempt in {1..20}; do
-            curl -fsS http://127.0.0.1:18080/health >/dev/null \
-              && curl -fsS http://127.0.0.1:18081/health >/dev/null \
-              && break
+            curl -fsS http://127.0.0.1:18080/health >/dev/null && break
             sleep 1
           done
           test "$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/app/)" = "200"
@@ -229,13 +184,6 @@ jobs:
           test "$(curl -sS -o /dev/null -w '%{redirect_url}' 'http://127.0.0.1:18080/?view=stats&mode=master')" = "http://127.0.0.1:18080/app/?view=stats&mode=master"
           curl -fsS http://127.0.0.1:18080/manifest.webmanifest >/dev/null
           curl -fsS http://127.0.0.1:18080/.well-known/assetlinks.json >/dev/null
-          curl -fsS http://127.0.0.1:18081/ >/dev/null
-          curl -fsS http://127.0.0.1:18081/privacy/ >/dev/null
-          curl -fsS http://127.0.0.1:18081/marketing/screenshot-empty.png >/dev/null
-          test "$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:18081/not-a-real-page)" = "404"
-          test "$(curl -sSI -H 'Host: marketing.example' -H 'X-Forwarded-Proto: https' 'http://127.0.0.1:18081/privacy?from=old' | sed -n 's/^Location: //p' | tr -d '\r')" = "/privacy/?from=old"
-          test "$(curl -sS -o /dev/null -w '%{redirect_url}' 'http://127.0.0.1:18081/privacy.html?from=old')" = "http://127.0.0.1:18081/privacy/?from=old"
-          test "$(curl -sS -o /dev/null -w '%{redirect_url}' 'http://127.0.0.1:18081/about/?from=old')" = "http://127.0.0.1:18081/?from=old"
           test "$(curl -sS -o /dev/null -w '%{redirect_url}' 'http://127.0.0.1:18080/privacy?from=old')" = "${MARKETING_URL}privacy/?from=old"
           test "$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/voice-model/sherpa-en-v1.13.7/sherpa-onnx-wasm-main-asr.data)" = "404"
           test "$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/voice-model/)" = "404"
@@ -259,7 +207,7 @@ jobs:
 
       - name: Promote verified images
         run: |
-          for package in rum1n8-app rum1n8-site rum1n8-proxy; do
+          for package in rum1n8-app rum1n8-proxy; do
             source="ghcr.io/timunrau/$package:$SHA"
             tags=(-t "ghcr.io/timunrau/$package:latest")
             if [ "$RELEASED" = "true" ]; then
@@ -267,3 +215,52 @@ jobs:
             fi
             docker buildx imagetools create "${tags[@]}" "$source"
           done
+
+  deploy-site:
+    needs: [release, verify-and-promote]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      VITE_UMAMI_SCRIPT_URL: ${{ secrets.VITE_UMAMI_SCRIPT_URL }}
+      VITE_UMAMI_MARKETING_WEBSITE_ID: ${{ secrets.VITE_UMAMI_MARKETING_WEBSITE_ID }}
+      VITE_APP_URL: ${{ secrets.VITE_APP_URL }}
+      VITE_MARKETING_URL: ${{ secrets.VITE_MARKETING_URL }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.release.outputs.sha }}
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'npm'
+      - name: Install dependencies
+        run: npm ci
+      - name: Build marketing site
+        run: npm run build:site
+      - name: Verify marketing build
+        run: node scripts/verify-builds.mjs --site-only
+      - name: Deploy marketing Worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CF_SITE_ATTACH_DOMAIN: ${{ vars.CF_SITE_ATTACH_DOMAIN }}
+        run: npx cf deploy ./dist-site --tag "${{ needs.release.outputs.sha }}"
+      - name: Smoke-test public marketing site
+        if: vars.CF_SITE_ATTACH_DOMAIN == 'true'
+        run: |
+          for attempt in {1..20}; do
+            curl -fsS https://ruminatebiblememory.com/ >/dev/null && break
+            sleep 1
+          done
+          curl -fsS https://ruminatebiblememory.com/privacy/ >/dev/null
+          curl -fsS https://ruminatebiblememory.com/marketing/screenshot-empty.png >/dev/null
+          test "$(curl -sS -o /dev/null -w '%{http_code}' https://ruminatebiblememory.com/not-a-real-page)" = "404"
+          test "$(curl -sS -o /dev/null -w '%{redirect_url}' 'https://ruminatebiblememory.com/privacy.html?from=old')" = "https://ruminatebiblememory.com/privacy/?from=old"
+          test "$(curl -sS -o /dev/null -w '%{redirect_url}' 'https://ruminatebiblememory.com/about/?from=old')" = "https://ruminatebiblememory.com/?from=old"
+          headers=$(curl -sSI https://ruminatebiblememory.com/)
+          grep -qi '^x-frame-options: SAMEORIGIN' <<< "$headers"
+          grep -qi '^x-content-type-options: nosniff' <<< "$headers"
+          headers=$(curl -sSI https://ruminatebiblememory.com/marketing/screenshot-empty.png)
+          grep -qi '^cache-control: .*max-age=2592000' <<< "$headers"

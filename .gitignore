@@ -17,6 +17,7 @@ dist-ssr
 
 # Local build/download caches
 .cache/
+.cloudflare/
 
 # Editor directories and files
 .vscode/*
