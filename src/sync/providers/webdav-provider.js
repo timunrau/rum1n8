@@ -5,34 +5,24 @@ const WEBDAV_SETTINGS_KEY = 'rum1n8-webdav-settings'
 const SYNC_FILENAME = 'rum1n8-data.json'
 const LEGACY_SYNC_FILENAME = 'bible-memory-data.json'
 
-function isProduction() {
-  if (typeof window === 'undefined') return false
-  const hostname = window.location.hostname
-  return hostname === 'bible-memory.unrau.xyz' || hostname.includes('unrau.xyz')
-}
-
 function buildSyncFileUrl(settings, filename = SYNC_FILENAME) {
   let baseUrl = settings.url.trim()
   const headers = {
     'Authorization': 'Basic ' + btoa(settings.username + ':' + settings.password)
   }
 
-  const shouldUseProxy = isProduction() || settings.useProxy
+  const managedProxyUrl = import.meta.env.VITE_WEBDAV_PROXY_URL?.trim()
+  const developmentProxyUrl = import.meta.env.DEV && settings.useProxy
+    ? (settings.proxyUrl?.trim() || 'http://localhost:3001')
+    : ''
+  const proxyUrl = (managedProxyUrl || developmentProxyUrl).replace(/\/+$/, '')
 
-  if (shouldUseProxy) {
-    let proxyUrl
-    if (isProduction()) {
-      proxyUrl = window.location.origin + '/api/webdav'
-    } else {
-      proxyUrl = (settings.proxyUrl || 'http://localhost:3001').trim()
-    }
-
+  if (proxyUrl) {
     headers['X-WebDAV-Target'] = baseUrl
 
     try {
-      const nextcloudUrl = new URL(baseUrl)
-      baseUrl = proxyUrl + nextcloudUrl.pathname
-    } catch (e) {
+      baseUrl = proxyUrl + new URL(baseUrl).pathname
+    } catch {
       baseUrl = proxyUrl
     }
   }
@@ -46,8 +36,6 @@ function buildSyncFileUrl(settings, filename = SYNC_FILENAME) {
 
   return { url: baseUrl + filename, headers }
 }
-
-const isDev = typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
 
 export default {
   id: 'webdav',

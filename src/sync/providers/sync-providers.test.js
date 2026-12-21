@@ -16,10 +16,11 @@ beforeEach(() => {
   const store = {}
   vi.stubGlobal('localStorage', { getItem: key => store[key] ?? null, setItem: (key, value) => { store[key] = value }, removeItem: key => { delete store[key] } })
   vi.stubGlobal('window', { location: { hostname: 'localhost', origin: 'http://localhost:5173' } })
+  vi.stubEnv('VITE_WEBDAV_PROXY_URL', '')
   fetchMock = vi.fn(() => { throw new Error('Unexpected network request in provider test') })
   vi.stubGlobal('fetch', fetchMock)
 })
-afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks() })
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.restoreAllMocks() })
 
 for (const provider of [webdav, gdrive]) {
   it(`${provider.id} settings can be saved and disconnected`, () => {
@@ -42,12 +43,15 @@ describe('WebDAV transport', () => {
       method: 'GET', headers: { Authorization: `Basic ${btoa('test:synthetic-password')}` },
     })
   })
-  it.each(['development', 'production'])('preserves the target and path through the %s proxy', async environment => {
-    if (environment === 'production') window.location = { hostname: 'rum1n8.unrau.xyz', origin: 'https://rum1n8.unrau.xyz' }
+  it.each([
+    ['development', '', 'http://localhost:3001'],
+    ['managed', 'https://proxy.example.test/api/webdav/', 'https://proxy.example.test/api/webdav'],
+  ])('preserves the target and path through the %s proxy', async (kind, managedUrl, expectedProxy) => {
+    vi.stubEnv('VITE_WEBDAV_PROXY_URL', managedUrl)
     fetchMock.mockResolvedValue(response({ verses }))
-    await webdav.download({ ...settings, useProxy: environment === 'development', proxyUrl: 'http://localhost:3001' })
+    await webdav.download({ ...settings, useProxy: true, proxyUrl: 'http://localhost:3001' })
     const [url, options] = fetchMock.mock.calls[0]
-    expect(url).toBe(`${environment === 'production' ? 'https://rum1n8.unrau.xyz/api/webdav' : 'http://localhost:3001'}/remote.php/dav/files/test/rum1n8/rum1n8-data.json`)
+    expect(url).toBe(`${expectedProxy}/remote.php/dav/files/test/rum1n8/rum1n8-data.json`)
     expect(options.headers['X-WebDAV-Target']).toBe(settings.url.trim())
   })
   it('falls back to the legacy filename only when the current file is missing', async () => {

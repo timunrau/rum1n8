@@ -40,19 +40,18 @@ describe('app Nginx boundary', () => {
     expect(app).toMatch(/location \/ \{[\s\S]*try_files \$uri \$uri\/ =404;/)
   })
 
-  it('keeps required PWA, OAuth, TWA, and WebDAV endpoints', () => {
+  it('keeps required PWA, OAuth, and TWA endpoints in the static frontend', () => {
     for (const endpoint of [
       '/sw.js',
       '/registerSW.js',
       '/manifest.webmanifest',
       '/gdrive-callback.html',
       '/.well-known/assetlinks.json',
-      '/api/webdav',
     ]) {
       expect(app).toContain(endpoint)
     }
-    expect(app).toContain('resolver 127.0.0.11 valid=30s ipv6=off;')
-    expect(app).toContain('proxy_pass $webdav_proxy;')
+    expect(app).not.toContain('/api/webdav')
+    expect(app).not.toContain('proxy_pass')
   })
 
   it('redirects every old public route with its query string', () => {

@@ -5,8 +5,6 @@ services:
     ports:
       - "1234:80"
     restart: unless-stopped
-    depends_on:
-      - webdav-proxy
     healthcheck:
       test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://127.0.0.1/health"]
       interval: 30s
@@ -27,22 +25,6 @@ services:
       retries: 3
       start_period: 10s
 
-  webdav-proxy:
-    image: ghcr.io/timunrau/rum1n8-proxy:latest
-    build:
-      context: .
-      dockerfile: Dockerfile.proxy
-    container_name: rum1n8-proxy
-    restart: unless-stopped
-    environment:
-      - PROXY_PORT=3001
-    healthcheck:
-      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:3001/health"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 10s
-
   watchtower:
     image: containrrr/watchtower
     container_name: watchtower
@@ -53,4 +35,4 @@ services:
       - WATCHTOWER_CLEANUP=true
       - WATCHTOWER_POLL_INTERVAL=60
       - WATCHTOWER_ROLLING_RESTART=true
-    command: rum1n8-app rum1n8-site rum1n8-proxy
+    command: rum1n8-app rum1n8-site

@@ -40,6 +40,18 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Validate the managed WebDAV endpoint
+        env:
+          VITE_WEBDAV_PROXY_URL: ${{ vars.VITE_WEBDAV_PROXY_URL }}
+        run: |
+          node --input-type=module <<'NODE'
+          const endpoint = URL.parse(process.env.VITE_WEBDAV_PROXY_URL)
+          if (endpoint?.protocol !== 'https:' || endpoint.pathname.replace(/\/$/, '') !== '/api/webdav' ||
+            endpoint.username || endpoint.password || endpoint.search || endpoint.hash) {
+            throw new Error('Set the VITE_WEBDAV_PROXY_URL repository variable to the HTTPS proxy URL ending in /api/webdav.')
+          }
+          NODE
+
       - name: Run semantic-release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -95,6 +107,7 @@ jobs:
             VITE_UMAMI_WEBSITE_ID=${{ secrets.VITE_UMAMI_WEBSITE_ID }}
             VITE_APP_URL=${{ secrets.VITE_APP_URL }}
             VITE_MARKETING_URL=${{ secrets.VITE_MARKETING_URL }}
+            VITE_WEBDAV_PROXY_URL=${{ vars.VITE_WEBDAV_PROXY_URL }}
           cache-from: type=gha,scope=app
           cache-to: type=gha,mode=max,scope=app
 
@@ -201,11 +214,9 @@ jobs:
 
       - name: Smoke-test frontend images
         run: |
-          docker network create rum1n8-smoke
-          trap 'docker rm -f rum1n8-smoke-app rum1n8-smoke-site webdav-proxy >/dev/null 2>&1 || true; docker network rm rum1n8-smoke >/dev/null 2>&1 || true' EXIT
-          docker run -d --network rum1n8-smoke --name webdav-proxy "ghcr.io/timunrau/rum1n8-proxy:$SHA"
-          docker run -d --network rum1n8-smoke --name rum1n8-smoke-app -p 18080:80 "ghcr.io/timunrau/rum1n8-app:$SHA"
-          docker run -d --network rum1n8-smoke --name rum1n8-smoke-site -p 18081:80 "ghcr.io/timunrau/rum1n8-site:$SHA"
+          trap 'docker rm -f rum1n8-smoke-app rum1n8-smoke-site >/dev/null 2>&1 || true' EXIT
+          docker run -d --name rum1n8-smoke-app -p 127.0.0.1:18080:80 "ghcr.io/timunrau/rum1n8-app:$SHA"
+          docker run -d --name rum1n8-smoke-site -p 127.0.0.1:18081:80 "ghcr.io/timunrau/rum1n8-site:$SHA"
           for attempt in {1..20}; do
             curl -fsS http://127.0.0.1:18080/health >/dev/null \
               && curl -fsS http://127.0.0.1:18081/health >/dev/null \
@@ -228,6 +239,23 @@ jobs:
           test "$(curl -sS -o /dev/null -w '%{redirect_url}' 'http://127.0.0.1:18080/privacy?from=old')" = "${MARKETING_URL}privacy/?from=old"
           test "$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/voice-model/sherpa-en-v1.13.7/sherpa-onnx-wasm-main-asr.data)" = "404"
           test "$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/voice-model/)" = "404"
+          test "$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/api/webdav)" = "404"
+
+      - name: Smoke-test standalone WebDAV proxy
+        run: |
+          trap 'docker rm -f rum1n8-smoke-proxy >/dev/null 2>&1 || true' EXIT
+          docker run -d --name rum1n8-smoke-proxy -p 127.0.0.1:18082:3001 \
+            -e WEBDAV_ALLOWED_ORIGINS=https://app.example.test "ghcr.io/timunrau/rum1n8-proxy:$SHA"
+          for attempt in {1..20}; do
+            curl -fsS http://127.0.0.1:18082/health >/dev/null && break
+            sleep 1
+          done
+          headers=$(curl -fsS -D - -o /dev/null -X OPTIONS http://127.0.0.1:18082/api/webdav/dav/ \
+            -H 'Origin: https://app.example.test' \
+            -H 'Access-Control-Request-Method: PROPFIND' \
+            -H 'Access-Control-Request-Headers: authorization,depth,x-webdav-target')
+          grep -qi '^access-control-allow-origin: https://app\.example\.test' <<< "$headers"
+          grep -qi '^access-control-allow-headers: .*Authorization' <<< "$headers"
 
       - name: Promote verified images
         run: |

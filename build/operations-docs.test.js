@@ -2,16 +2,18 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
 const compose = readFileSync(new URL('../docker-compose.yml', import.meta.url), 'utf8')
+const proxyCompose = readFileSync(new URL('../docker-compose.webdav.yml', import.meta.url), 'utf8')
 const appDockerfile = readFileSync(new URL('../Dockerfile.app', import.meta.url), 'utf8')
 const siteDockerfile = readFileSync(new URL('../Dockerfile.site', import.meta.url), 'utf8')
 const cutover = readFileSync(new URL('../docs/domain-split-cutover.md', import.meta.url), 'utf8')
 const hosting = readFileSync(new URL('../docs/hosting.md', import.meta.url), 'utf8')
 
 describe('deployment operations documentation', () => {
-  it('uses the Compose service name for proxy operations', () => {
-    expect(compose).toContain('  webdav-proxy:')
+  it('operates the WebDAV proxy in a separate Compose project', () => {
+    expect(compose).not.toContain('webdav-proxy')
+    expect(proxyCompose).toContain('  webdav-proxy:')
     expect(cutover).not.toMatch(/^docker compose .*rum1n8-proxy/m)
-    expect(hosting).toContain('docker compose logs -f webdav-proxy')
+    expect(hosting).toContain('docker compose -f docker-compose.webdav.yml logs -f webdav-proxy')
   })
 
   it('keeps one-time migration instructions out of persistent hosting notes', () => {
