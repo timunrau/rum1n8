@@ -1,3 +1,5 @@
+## [1.68.8](https://github.com/timunrau/rum1n8/compare/v1.68.7...v1.68.8) (2026-12-21)
+
 ## [1.68.7](https://github.com/timunrau/rum1n8/compare/v1.68.6...v1.68.7) (2026-12-21)
 
 ## [1.68.6](https://github.com/timunrau/rum1n8/compare/v1.68.5...v1.68.6) (2026-12-11)
