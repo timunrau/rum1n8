@@ -1,6 +1,6 @@
 # Maintenance register
 
-Last updated: 2026-12-11 (America/Winnipeg). Owner for all entries below: repository maintainer. This is the live task list; historical reviews retain their original findings and decisions.
+Last updated: 2026-12-21 (America/Winnipeg). Owner for all entries below: repository maintainer. This is the live task list; historical reviews retain their original findings and decisions.
 
 ## Scheduled work
 
@@ -13,6 +13,23 @@ Last updated: 2026-12-11 (America/Winnipeg). Owner for all entries below: reposi
 | Existing audit backlog | The 2026-10-27 root lockfile audit reported 23 affected packages, including 2 critical and 10 high. The [October 16 review](maintenance-2026-10-16.md#remaining-audit-findings) records earlier findings. Dependabot alerts and security updates were restored on 2026-12-04. See the [initial security triage](#security-coverage-and-initial-triage--2026-12-04) for current findings | The original 2026-10-28 critical and 2026-10-30 high triage deadlines passed. Recover original advisory-level discovery dates and prioritize overdue applicable findings immediately | See the dated actions below. Any missed applicable remediation deadline requires an explicit maintainer decision |
 
 The register records no approved maintainer risk exceptions. The Node schedule was checked again on 2026-12-11. The Vitest and PWA plugin release dates were confirmed on 2026-12-04.
+
+## PR decisions and implementation — 2026-12-21
+
+Squash-merged [#222](https://github.com/timunrau/rum1n8/pull/222) as `56829accf8d84279912b46b227ebe7f9b10f397d`. Reviewed head `4f6bed8c2b062f71b1f45980394300ddc8db811f` against `main` at `7108312a643e5b5f38f573e141bd659e6d5f1a6f` and confirmed the merge tree matches the tested head. The batch updates Chart.js to 4.6.3, Vue to 3.5.48, Playwright to 1.66.1, the Vite Vue plugin to 6.1.2, js-yaml to 5.6.0, markdown-it to 15.1.0, and Vite to 8.4.4.
+
+- Reviewed the upstream release notes, Node and peer requirements, and all 39 changed lockfile entries. Rolldown and its platform bindings update together. The reviewed packages retain their registry publishers and source repositories. All changed entries use the npm public registry, and the lockfile adds no install-script flags. `npm audit signatures` verified all 902 audited registry signatures and 207 available attestations.
+- Clean Node 24 install, 479 unit tests, production app and site builds, TWA metadata, and app and site Docker image builds passed. All six generated marketing pages matched the baseline after normalising the JavaScript bundle filename. [PR CI](https://github.com/timunrau/rum1n8/actions/runs/50818452080) passed all 296 browser tests, with one marketing setup timeout that passed on retry. That case passed eight local runs with retries disabled. The full local browser suite also passed all 296 tests.
+- The documented PWA upgrades from the monolithic release and v1.63.0 passed, as did the upgrade from v1.68.6. All three preserved the saved verse, unrelated caches, and settings, removed retired cache data, and reloaded offline.
+- The before-and-after lockfile audits reported the same 28 advisory URLs and zero production findings. Dependabot security updates were enabled, with 25 open development alerts (20 high and five moderate). The full December maintenance pass and support inventory remain overdue. The maintainer's December 16 triage deadline for the bundled npm tar advisories below has passed. December 25 remains the remediation deadline if applicable.
+
+[v1.68.7](https://github.com/timunrau/rum1n8/releases/tag/v1.68.7) was published from release commit `6b952d3af8735d71f7864e2a551bb4c70cb3ea2d`. The [deployment workflow](https://github.com/timunrau/rum1n8/actions/runs/50887754761) passed. The immutable SHA, `1.68.7`, and `latest` tags resolved to the same GHCR digest for each image:
+
+- App `sha256:ee5baae8735a57ca6fced9b2141d7c4716c0b4cbebeb6b55c18563770da3dce8`
+- Site `sha256:9c49b97fd37baaea3f059e7c4b2c568676e6cca6e1d6f4924249e91cfb2ef775`
+- Proxy `sha256:eba7c767e4e129852456a15e2c7cc1e9485796f11025b9a9953ddb4ee5c0d92b`
+
+The published app image passed the controlled upgrade from v1.68.6. Live production reported v1.68.7 and passed app and marketing routing, TWA metadata, WebDAV route validation, offline reload, and synthetic verse retention. The rollback images are tagged `fc3ef9136a1eda5c9b46818d1eb12525eb6cdde3` (v1.68.6).
 
 ## PR decisions and implementation — 2026-12-11
 
