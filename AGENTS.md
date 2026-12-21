@@ -13,6 +13,7 @@
 
 ## Environment Setup
 
+- Use Node.js 26 LTS at the version pinned in `.nvmrc` and its bundled npm.
 - Install dependencies with `npm install`.
 - Local development runs with `npm run dev`.
 - The Vite dev server binds to `127.0.0.1:5173` by default.

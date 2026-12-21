@@ -19,7 +19,7 @@ The application ID and production origin become permanent once a signed build is
 
 ## Environment setup
 
-Install the normal web dependencies and the isolated Bubblewrap toolchain:
+Use the Node.js version in the [developer setup](developer.md#core-commands). Install the normal web dependencies and the isolated Bubblewrap toolchain:
 
 ```bash
 npm install

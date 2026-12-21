@@ -4,7 +4,11 @@ Minimal repo-working notes for agents and contributors.
 
 ## Core commands
 
+Use Node.js 26 LTS. [`.nvmrc`](../.nvmrc) pins the patch used by CI. Use the npm version bundled with that Node release.
+
 ```bash
+nvm install
+nvm use
 npm install
 npm run dev
 ```
