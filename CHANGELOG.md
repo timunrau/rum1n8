@@ -1,3 +1,10 @@
+## [1.69.2](https://github.com/timunrau/rum1n8/compare/v1.69.1...v1.69.2) (2026-12-22)
+
+
+### Bug Fixes
+
+* secure WebDAV proxy destinations and legacy responses ([4bce27c](https://github.com/timunrau/rum1n8/commit/4bce27c1c8907e95bc860ba5814cb658aead3588))
+
 ## [1.69.1](https://github.com/timunrau/rum1n8/compare/v1.69.0...v1.69.1) (2026-12-22)
 
 # [1.69.0](https://github.com/timunrau/rum1n8/compare/v1.68.8...v1.69.0) (2026-12-21)
