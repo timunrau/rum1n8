@@ -52,7 +52,7 @@ VITE_WEBDAV_PROXY_URL
 
 For the managed deployment, use `https://rum1n8.unrau.xyz/app/` for the app and `https://ruminatebiblememory.com/` for the marketing site. Production builds require an HTTPS URL ending in `/app/` for the app and an HTTPS origin ending in `/` for the marketing site.
 
-Set `VITE_WEBDAV_PROXY_URL` as a GitHub Actions repository variable before deploying the app. Use the proxy’s HTTPS URL ending in `/api/webdav`, for example `https://webdav-proxy.unrau.xyz/api/webdav`. A build without this variable uses direct WebDAV connections. Local Vite development can still use a developer-selected proxy.
+Set `VITE_WEBDAV_PROXY_URL` as a GitHub Actions repository variable before deploying the app. Use the managed app Worker’s HTTPS URL ending in `/api/webdav`. A build without this variable uses direct WebDAV connections. Local Vite development can still use a developer-selected proxy.
 
 For the independently operated Umami instance, set the script URL and separate website IDs for the app and marketing domains in GitHub Actions. App users control analytics from Settings. Marketing visitors control their separate preference on `/privacy/`.
 
@@ -75,6 +75,8 @@ The `deploy-app` job builds and verifies the assets from the released Git SHA an
 
 The Worker custom domains `rum1n8.unrau.xyz` and `bible-memory.unrau.xyz` are declared in `cloudflare/app/cloudflare.config.ts`. Cloudflare manages their DNS records and certificates. The `bible-memory.unrau.xyz` URL preserves existing app links and sends marketing links to `ruminatebiblememory.com`. The Deploy workflow updates Worker versions using the existing account-level Workers permissions. Changing the custom domains separately requires Workers Routes Write on `unrau.xyz`.
 
+Set the managed `VITE_WEBDAV_PROXY_URL` to `https://rum1n8.unrau.xyz/api/webdav`. The Worker connects to each user's WebDAV hostname over public HTTPS using Cloudflare's [strictly public fetch routing](https://developers.cloudflare.com/workers/configuration/compatibility-flags/#global-fetch-strictly-public). It streams requests and responses, rejects upstream redirects, and serves responses as attachments under a sandbox policy. A WebDAV hostname that resolves differently on the LAN must also be available over HTTPS from the public internet for the managed deployment to sync. Home DNS overrides continue to apply to the user's other local connections.
+
 The `rum1n8_require_https` Single Redirect rule on `unrau.xyz` upgrades HTTP requests for both app hostnames at the edge and preserves the original path and query string.
 
 LAN clients use public DNS for both app hostnames.
@@ -89,7 +91,9 @@ For a regression, restore the last verified Worker version from **Deployments** 
 
 ## Reverse proxy
 
-Configure a TLS-enabled Proxy Host in Nginx Proxy Manager for the standalone WebDAV proxy.
+For the managed deployment, keep the former WebDAV hostname available for cached app versions. Route only `/api/webdav` and its subpaths to the app Worker's same path through a TLS-verifying reverse proxy. This compatibility host has a single fixed upstream. The Worker makes the WebDAV connections.
+
+For self-hosted deployments that use the standalone WebDAV image, configure a TLS-enabled Proxy Host in Nginx Proxy Manager.
 
 ```text
 <WebDAV proxy hostname>   -> standalone proxy:3001
@@ -99,7 +103,7 @@ Force HTTPS. Cloudflare Worker custom domains serve the app and marketing hostna
 
 ## Standalone WebDAV deployment
 
-On tu-prodesk, manage the production proxy from its independent Compose project.
+For a self-hosted standalone proxy, manage the service from its independent Compose project.
 
 ```bash
 cd /home/tu/docker/webdav-proxy
@@ -107,13 +111,11 @@ docker compose up -d
 docker compose ps
 ```
 
-For the server's proxy configuration and rollback procedure, see the [homelab runbook](https://github.com/timunrau/homelab-server/blob/main/docs/operations.md#standalone-ruminate-webdav-proxy).
+For the managed compatibility host and rollback procedure, see the [homelab runbook](https://github.com/timunrau/homelab-server/blob/main/docs/operations.md#standalone-ruminate-webdav-proxy).
 
 Set `WEBDAV_ALLOWED_ORIGINS` in the proxy service environment to a comma-separated list of exact origins if the frontend origin changes. Users can sync to their own publicly reachable WebDAV server over HTTPS. Use the final WebDAV URL and a trusted TLS certificate. The proxy checks the addresses returned by DNS before it connects and blocks private and special-use networks.
 
 Set `WEBDAV_BLOCKED_NETWORKS` in the proxy service environment to a comma-separated list of any additional CIDRs the proxy must never reach. On the home server, include globally routed LAN prefixes and public ingress addresses that can route back inside. At the host firewall, isolate the proxy’s outbound traffic from the LAN, other Docker services, and any routes that can reach them through the public gateway. Keep the block in sync with WAN and IPv6 prefix changes.
-
-Cached app versions still call `/api/webdav` on the app hostname. The Worker forwards their `GET`, `PUT`, and `PROPFIND` requests to the standalone proxy with the sync body and credentials. It serves responses as downloads with a sandbox policy and forwards only the response headers needed for sync. Cached clients can still read the responses through `fetch`.
 
 ## Google Drive
 

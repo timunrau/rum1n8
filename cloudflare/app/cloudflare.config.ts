@@ -5,6 +5,7 @@ export default defineConfig({
     name: 'rum1n8-app',
     entrypoint: './worker.js',
     compatibilityDate: '2026-12-21',
+    compatibilityFlags: ['global_fetch_strictly_public'],
     workersDev: mode === 'staging',
     previewUrls: false,
     domains: mode === 'staging' ? [] : ['rum1n8.unrau.xyz', 'bible-memory.unrau.xyz'],
