@@ -7,10 +7,14 @@ const cutover = readFileSync(new URL('../docs/archive/domain-split-cutover.md', 
 const hosting = readFileSync(new URL('../docs/hosting.md', import.meta.url), 'utf8')
 
 describe('deployment operations documentation', () => {
-  it('operates the WebDAV proxy in a separate Compose project', () => {
+  it('documents the bundled WebDAV proxy in the Docker Compose stack', () => {
     expect(compose).not.toContain('webdav-proxy')
+    expect(compose).toContain('dockerfile: Dockerfile.proxy')
     expect(cutover).not.toMatch(/^docker compose .*rum1n8-proxy/m)
-    expect(hosting).toContain('docker compose -f /home/tu/docker/webdav-proxy/docker-compose.yml logs -f')
+    expect(hosting).toContain('docker compose up -d --build --wait')
+    expect(hosting).not.toContain('/home/tu/docker/webdav-proxy')
+    expect(hosting).not.toContain('ghcr.io/timunrau/rum1n8-proxy')
+    expect(hosting).not.toContain('Standalone WebDAV deployment')
   })
 
   it('keeps one-time migration instructions out of persistent hosting notes', () => {

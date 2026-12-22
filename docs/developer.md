@@ -147,7 +147,7 @@ NEXTCLOUD_URL=https://your-nextcloud.com/remote.php/webdav npm run dev:all
 
 The app development server forwards `/api/webdav` to the local proxy automatically.
 
-To exercise the standalone path, set `VITE_WEBDAV_PROXY_URL` when building the app. Serve `dist-app/` on a different local port from the proxy and set `WEBDAV_ALLOWED_ORIGINS` on the proxy to that exact app origin. For example, a static frontend at `http://127.0.0.1:8080` can use `VITE_WEBDAV_PROXY_URL=http://127.0.0.1:3001/api/webdav` and `WEBDAV_ALLOWED_ORIGINS=http://127.0.0.1:8080`. Use a test WebDAV folder for the connection, download and upload checks.
+To exercise a separately served frontend and proxy, set `VITE_WEBDAV_PROXY_URL` when building the app. Serve `dist-app/` on a different local port from the proxy and set `WEBDAV_ALLOWED_ORIGINS` on the proxy to that exact app origin. For example, a static frontend at `http://127.0.0.1:8080` can use `VITE_WEBDAV_PROXY_URL=http://127.0.0.1:3001/api/webdav` and `WEBDAV_ALLOWED_ORIGINS=http://127.0.0.1:8080`. Use a test WebDAV folder for the connection, download and upload checks.
 
 ## Android Trusted Web Activity
 

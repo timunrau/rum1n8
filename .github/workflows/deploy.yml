@@ -23,7 +23,6 @@ jobs:
       issues: write
       pull-requests: write
     outputs:
-      released: ${{ steps.release-result.outputs.released }}
       version: ${{ steps.release-result.outputs.version }}
       sha: ${{ steps.release-result.outputs.sha }}
     steps:
@@ -67,89 +66,15 @@ jobs:
             TAG_SHA=$(git rev-list -n 1 "$RELEASE_TAG")
           fi
           if [ -n "${TAG_SHA:-}" ] && git merge-base --is-ancestor "$GITHUB_SHA" "$TAG_SHA"; then
-            echo "released=true" >> "$GITHUB_OUTPUT"
             RELEASE_SHA="$TAG_SHA"
-          else
-            echo "released=false" >> "$GITHUB_OUTPUT"
           fi
           git checkout --detach "$RELEASE_SHA"
           VERSION=$(node -p "require('./package.json').version")
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "sha=$RELEASE_SHA" >> "$GITHUB_OUTPUT"
 
-  build-proxy:
-    needs: release
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      packages: write
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ needs.release.outputs.sha }}
-      - uses: docker/login-action@v4
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: docker/setup-buildx-action@v4
-      - name: Build and publish proxy SHA
-        uses: docker/build-push-action@v7
-        with:
-          context: .
-          file: ./Dockerfile.proxy
-          push: true
-          tags: ghcr.io/timunrau/rum1n8-proxy:${{ needs.release.outputs.sha }}
-          cache-from: type=gha,scope=proxy
-          cache-to: type=gha,mode=max,scope=proxy
-
-  verify-and-promote:
-    needs: [release, build-proxy]
-    runs-on: ubuntu-latest
-    permissions:
-      packages: write
-    env:
-      SHA: ${{ needs.release.outputs.sha }}
-      VERSION: ${{ needs.release.outputs.version }}
-      RELEASED: ${{ needs.release.outputs.released }}
-    steps:
-      - uses: docker/login-action@v4
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: docker/setup-buildx-action@v4
-
-      - name: Pull the immutable proxy image
-        run: docker pull "ghcr.io/timunrau/rum1n8-proxy:$SHA"
-
-      - name: Smoke-test standalone WebDAV proxy
-        run: |
-          trap 'docker rm -f rum1n8-smoke-proxy >/dev/null 2>&1 || true' EXIT
-          docker run -d --name rum1n8-smoke-proxy -p 127.0.0.1:18082:3001 \
-            -e WEBDAV_ALLOWED_ORIGINS=https://app.example.test "ghcr.io/timunrau/rum1n8-proxy:$SHA"
-          for attempt in {1..20}; do
-            curl -fsS http://127.0.0.1:18082/health >/dev/null && break
-            sleep 1
-          done
-          headers=$(curl -fsS -D - -o /dev/null -X OPTIONS http://127.0.0.1:18082/api/webdav/dav/ \
-            -H 'Origin: https://app.example.test' \
-            -H 'Access-Control-Request-Method: PROPFIND' \
-            -H 'Access-Control-Request-Headers: authorization,depth,x-webdav-target')
-          grep -qi '^access-control-allow-origin: https://app\.example\.test' <<< "$headers"
-          grep -qi '^access-control-allow-headers: .*Authorization' <<< "$headers"
-
-      - name: Promote the verified proxy image
-        run: |
-          source="ghcr.io/timunrau/rum1n8-proxy:$SHA"
-          tags=(-t "ghcr.io/timunrau/rum1n8-proxy:latest")
-          if [ "$RELEASED" = "true" ]; then
-            tags+=(-t "ghcr.io/timunrau/rum1n8-proxy:$VERSION")
-          fi
-          docker buildx imagetools create "${tags[@]}" "$source"
-
   deploy-app:
-    needs: [release, verify-and-promote]
+    needs: release
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -204,7 +129,7 @@ jobs:
           exit 1
 
   deploy-site:
-    needs: [release, verify-and-promote]
+    needs: release
     runs-on: ubuntu-latest
     permissions:
       contents: read

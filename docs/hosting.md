@@ -1,12 +1,12 @@
 # Hosting Notes
 
-rum1n8 serves the PWA and marketing site from separate Cloudflare Workers. The WebDAV proxy runs in its own Compose project on the server.
+rum1n8 serves the PWA and marketing site from separate Cloudflare Workers. For self-hosting, the PWA and its WebDAV proxy run together in one Docker Compose stack built from the repository.
 
-- `rum1n8-app` serves the PWA at `https://rum1n8.unrau.xyz/app/`. CI builds and verifies the static frontend with `npm run build` and packages `dist-app/` for the Worker.
-- `ghcr.io/timunrau/rum1n8-proxy` serves WebDAV on port `3001` in a separate Compose project.
+- `rum1n8-app` serves the PWA at `https://rum1n8.unrau.xyz/app/`. CI builds and verifies the static frontend with `npm run build` and packages `dist-app/` for the Worker. The managed Worker also handles `/api/webdav` directly.
+- The self-hosted Docker Compose stack builds `rum1n8-app` and `rum1n8-proxy` from the checkout. The app serves `/api/webdav` through its Nginx proxy to the bundled proxy service.
 - The static marketing site builds to `dist-site/` and deploys to Cloudflare Workers Static Assets as the `rum1n8-site` Worker.
 
-GitHub Actions deploys both Workers after the proxy image passes verification. On tu-prodesk, the separate `/home/tu/docker/watchtower` Compose project follows `latest` for the standalone WebDAV proxy.
+GitHub Actions deploys both Workers after the release gates pass.
 
 ## Self-hosting with Docker
 
@@ -29,7 +29,7 @@ curl -fsS http://127.0.0.1:1234/health
 
 Open the HTTPS app URL. To update, pull the desired revision and run `docker compose up -d --build` again. Rebuild after changing any `VITE_*` settings because they are written into the app at build time.
 
-- **WebDAV.** The app uses the bundled proxy at `/api/webdav` on its own origin. Only the app publishes a host port. Users enter their own public HTTPS WebDAV server URLs and credentials in Sync settings. The proxy blocks private and special-use destinations. Add any globally routed LAN prefixes or public ingress addresses that route back inside to `WEBDAV_BLOCKED_NETWORKS`, as described under [Standalone WebDAV deployment](#standalone-webdav-deployment).
+- **WebDAV.** The app uses the bundled proxy at `/api/webdav` on its own origin. Only the app publishes a host port. Users enter their own public HTTPS WebDAV server URLs and credentials in Sync settings. The proxy checks the addresses returned by DNS before it connects and blocks private and special-use networks. Set `WEBDAV_BLOCKED_NETWORKS` in `.env` to a comma-separated list of any additional CIDRs the proxy must never reach, including globally routed LAN prefixes or public ingress addresses that route back inside. Keep the block in sync with WAN and IPv6 prefix changes. At the host firewall, isolate the proxy’s outbound traffic from the LAN, other Docker services, and any routes that can reach them through the public gateway.
 	- Set `VITE_WEBDAV_PROXY_URL=` in `.env` to connect directly from the browser. The WebDAV server must allow requests from your app origin. To use a separate proxy instead, set `VITE_WEBDAV_PROXY_URL` to its HTTPS endpoint ending in `/api/webdav` and allow your app origin there.
 - **Google Drive.** Set `VITE_GOOGLE_CLIENT_ID` and `VITE_GOOGLE_CLIENT_SECRET` for your app and register its `/gdrive-callback.html` URL with Google.
 - **Umami.** To connect to an existing instance, set `VITE_UMAMI_SCRIPT_URL` and `VITE_UMAMI_WEBSITE_ID`. Leave them unset to build without analytics.
@@ -94,29 +94,7 @@ For a regression, restore the last verified Worker version from **Deployments** 
 
 For the managed deployment, keep the former WebDAV hostname available for cached app versions. Route only `/api/webdav` and its subpaths to the app Worker's same path through a TLS-verifying reverse proxy. This compatibility host has a single fixed upstream. The Worker makes the WebDAV connections.
 
-For self-hosted deployments that use the standalone WebDAV image, configure a TLS-enabled Proxy Host in Nginx Proxy Manager.
-
-```text
-<WebDAV proxy hostname>   -> standalone proxy:3001
-```
-
-Force HTTPS. Cloudflare Worker custom domains serve the app and marketing hostnames directly. Route `/api/webdav` and its subpaths on the proxy hostname to the standalone service. Keep the proxy’s `/health` endpoint internal.
-
-## Standalone WebDAV deployment
-
-For a self-hosted standalone proxy, manage the service from its independent Compose project.
-
-```bash
-cd /home/tu/docker/webdav-proxy
-docker compose up -d
-docker compose ps
-```
-
-For the managed compatibility host and rollback procedure, see the [homelab runbook](https://github.com/timunrau/homelab-server/blob/main/docs/operations.md#standalone-ruminate-webdav-proxy).
-
-Set `WEBDAV_ALLOWED_ORIGINS` in the proxy service environment to a comma-separated list of exact origins if the frontend origin changes. Users can sync to their own publicly reachable WebDAV server over HTTPS. Use the final WebDAV URL and a trusted TLS certificate. The proxy checks the addresses returned by DNS before it connects and blocks private and special-use networks.
-
-Set `WEBDAV_BLOCKED_NETWORKS` in the proxy service environment to a comma-separated list of any additional CIDRs the proxy must never reach. On the home server, include globally routed LAN prefixes and public ingress addresses that can route back inside. At the host firewall, isolate the proxy’s outbound traffic from the LAN, other Docker services, and any routes that can reach them through the public gateway. Keep the block in sync with WAN and IPv6 prefix changes.
+For self-hosted Docker Compose deployments, configure a TLS-enabled reverse proxy in front of the app service's published address (`127.0.0.1:1234` by default). The app Nginx configuration proxies `/api/webdav` to the bundled `rum1n8-proxy` service internally. Keep the proxy port and `/health` endpoint internal.
 
 ## Google Drive
 
@@ -129,11 +107,6 @@ https://rum1n8.unrau.xyz/gdrive-callback.html
 The callback is served by the app Worker on the app domain.
 
 ## Routine operations
-
-```bash
-docker compose -f /home/tu/docker/webdav-proxy/docker-compose.yml logs -f
-docker compose -f /home/tu/docker/watchtower/docker-compose.yml logs -f watchtower
-```
 
 To inspect or test the marketing build locally:
 
