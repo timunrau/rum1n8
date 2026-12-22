@@ -11,15 +11,3 @@ services:
       timeout: 10s
       retries: 3
       start_period: 40s
-
-  watchtower:
-    image: containrrr/watchtower
-    container_name: watchtower
-    restart: unless-stopped
-    volumes:
-      - /var/run/docker.sock:/var/run/docker.sock
-    environment:
-      - WATCHTOWER_CLEANUP=true
-      - WATCHTOWER_POLL_INTERVAL=60
-      - WATCHTOWER_ROLLING_RESTART=true
-    command: rum1n8-app

@@ -6,7 +6,7 @@ rum1n8 serves the PWA and marketing site from separate Cloudflare Workers. The W
 - `ghcr.io/timunrau/rum1n8-proxy` serves WebDAV on port `3001` in a separate Compose project.
 - The static marketing site builds to `dist-site/` and deploys to Cloudflare Workers Static Assets as the `rum1n8-site` Worker.
 
-Watchtower follows `latest` for the fallback app container. Deploy the proxy independently. GitHub Actions deploys both Workers after image verification.
+GitHub Actions deploys both Workers after image verification. On tu-prodesk, the separate `/home/tu/docker/watchtower` Compose project follows `latest` for the standalone WebDAV proxy.
 
 ## Configuration boundaries
 
@@ -55,11 +55,11 @@ Scope the API token to the Cloudflare account and the `ruminatebiblememory.com` 
 
 The `deploy-app` job packages the frontend files from the verified SHA-tagged image and uploads them as a Worker version. It promotes the version and checks the public app. If the checks fail after retries, it restores the previous Worker deployment and reports the failure in GitHub Actions.
 
-The `rum1n8.unrau.xyz/*` route is declared in `cloudflare/app/cloudflare.config.ts`. The existing proxied DNS record provides a fallback to Nginx Proxy Manager if the Worker route is removed. The Deploy workflow updates Worker versions using the existing account-level Workers permissions. Applying the route separately requires Workers Routes Write on `unrau.xyz`.
+The Worker custom domains `rum1n8.unrau.xyz` and `bible-memory.unrau.xyz` are declared in `cloudflare/app/cloudflare.config.ts`. Cloudflare manages their DNS records and certificates. The `bible-memory.unrau.xyz` URL preserves existing app links and sends marketing links to `ruminatebiblememory.com`. The Deploy workflow updates Worker versions using the existing account-level Workers permissions. Changing the custom domains separately requires Workers Routes Write on `unrau.xyz`.
 
-The `rum1n8_require_https` Single Redirect rule on `unrau.xyz` upgrades HTTP requests for `rum1n8.unrau.xyz` at the edge and preserves the original path and query string.
+The `rum1n8_require_https` Single Redirect rule on `unrau.xyz` upgrades HTTP requests for both app hostnames at the edge and preserves the original path and query string.
 
-LAN clients need public DNS for `rum1n8.unrau.xyz` to reach the Worker. Remove the pfSense override for that hostname after public verification, then allow clients to refresh their DNS caches.
+LAN clients use public DNS for both app hostnames.
 
 To verify the public deployment, point the smoke check at the files from the deployed SHA-tagged image:
 
@@ -67,14 +67,15 @@ To verify the public deployment, point the smoke check at the files from the dep
 node scripts/verify-cloudflare-app.mjs dist-app
 ```
 
-For a Worker regression, restore the last verified version from **Deployments** on `rum1n8-app`, then repeat the checks. To return traffic to the server, remove the `rum1n8.unrau.xyz/*` route from `rum1n8-app`. Keep the fallback container and the app hostname's reverse-proxy entry available for that rollback.
+For a Worker regression, restore the last verified version from **Deployments** on `rum1n8-app`, then repeat the checks. A server rollback requires restoring the previous proxied A records after detaching the affected custom domains. Keep the fallback container and reverse-proxy entries available if that rollback is needed.
 
 ## Reverse proxy
 
 Configure TLS-enabled Proxy Hosts in Nginx Proxy Manager:
 
 ```text
-rum1n8.unrau.xyz          -> fallback app:1234
+rum1n8.unrau.xyz          -> fallback app:1234 (server rollback)
+bible-memory.unrau.xyz    -> fallback app:1234 (server rollback)
 <WebDAV proxy hostname>   -> standalone proxy:3001
 ```
 
@@ -123,7 +124,7 @@ The callback is served by the app Worker on the app domain.
 docker compose ps
 docker compose logs -f rum1n8-app
 docker compose -f docker-compose.webdav.yml logs -f webdav-proxy
-docker compose logs -f watchtower
+docker compose -f /home/tu/docker/watchtower/docker-compose.yml logs -f watchtower
 ```
 
 To inspect or test the marketing build locally:

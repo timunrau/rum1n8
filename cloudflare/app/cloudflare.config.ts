@@ -1,4 +1,4 @@
-import { bindings, defineConfig, triggers } from 'cf/config'
+import { bindings, defineConfig } from 'cf/config'
 
 export default defineConfig({
   worker: ({ mode }) => ({
@@ -7,13 +7,11 @@ export default defineConfig({
     compatibilityDate: '2026-12-21',
     workersDev: mode === 'staging',
     previewUrls: false,
+    domains: mode === 'staging' ? [] : ['rum1n8.unrau.xyz', 'bible-memory.unrau.xyz'],
     assets: {
       htmlHandling: 'none',
       runWorkerFirst: ['/app/index.html'],
     },
     env: { ASSETS: bindings.assets() },
-    triggers: mode === 'staging' ? [] : [
-      triggers.fetch({ pattern: 'rum1n8.unrau.xyz/*', zone: 'unrau.xyz' }),
-    ],
   }),
 })

@@ -19,7 +19,11 @@ The `rum1n8-app` Worker took over `rum1n8.unrau.xyz/*` with the existing v1.69.0
 
 The Cloudflare staging and public checks passed for app assets, legacy links, cache headers, Google Drive callback, Android asset links, and the two WebDAV entry points. A browser profile created before cutover retained synthetic saved verses and reloaded offline through Cloudflare. A clean Node 26.15.1 install, 478 unit tests, 296 browser tests, production builds, and Android association metadata checks passed. The lockfile added direct declarations for the Cloudflare packaging libraries at their already-resolved versions, and the audit results were unchanged.
 
-The maintainer can remove the pfSense override for `rum1n8.unrau.xyz` after public verification. Keep the Docker origin available for rollback. See [Cloudflare app hosting](hosting.md#cloudflare-app) for deployment verification and rollback.
+After verifying the Worker route, the maintainer removed the pfSense override for `rum1n8.unrau.xyz`. The Docker origin remained available for rollback.
+
+The follow-up cutover attached `rum1n8.unrau.xyz` and `bible-memory.unrau.xyz` as Custom Domains on `rum1n8-app` and replaced the two origin A records with Cloudflare-managed records. The maintainer removed the legacy hostname's pfSense override. The HTTPS edge rule now covers both hostnames. The legacy hostname kept its marketing redirects and app links.
+
+On tu-prodesk, the standalone WebDAV proxy switched to the verified GHCR `latest` image. The old `rum1n8-proxy` container and the app stack's Watchtower were removed. A separate Watchtower project in `/home/tu/docker/watchtower` monitors the standalone proxy. The one-shot update check scanned one container with zero failures. A disposable WebDAV fixture verified a `PUT` through the standalone URL and a byte-identical `GET` and `PROPFIND` through the Cloudflare app's compatibility endpoint. See [Cloudflare app hosting](hosting.md#cloudflare-app) for verification and rollback.
 
 ## Node 26 migration — 2026-12-21
 

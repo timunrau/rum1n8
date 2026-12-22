@@ -56,11 +56,22 @@ for (const path of ['/not-a-real-page', '/assets/missing.js', '/voice-model/']) 
 }
 
 if (new URL(origin).hostname === 'rum1n8.unrau.xyz') {
-  const http = new URL('/app/?view=stats&from=old', origin)
-  http.protocol = 'http:'
-  const response = await request(http)
-  assert.equal(response.status, 301, 'HTTP should redirect to HTTPS')
-  assert.equal(response.headers.get('location'), new URL(http.pathname + http.search, origin).href)
+  for (const domain of ['rum1n8.unrau.xyz', 'bible-memory.unrau.xyz']) {
+    const path = '/app/?view=stats&from=old'
+    const response = await request(`http://${domain}${path}`)
+    assert.equal(response.status, 301, `${domain} should redirect HTTP to HTTPS`)
+    assert.equal(response.headers.get('location'), `https://${domain}${path}`)
+  }
+
+  const alias = 'https://bible-memory.unrau.xyz'
+  const marketingRedirect = await request(`${alias}/`)
+  assert.equal(marketingRedirect.status, 301)
+  assert.equal(marketingRedirect.headers.get('location'), 'https://ruminatebiblememory.com/')
+  const appRedirect = await request(`${alias}/?view=stats`)
+  assert.equal(appRedirect.status, 301)
+  assert.equal(appRedirect.headers.get('location'), '/app/?view=stats')
+  await checkAsset(`${alias}/app/`, 'app/index.html', revalidate)
+  assert.equal((await request(`${alias}/api/webdav`)).status, 404)
 }
 
 const legacy = await request('/api/webdav/dav/', { method: 'PROPFIND' })

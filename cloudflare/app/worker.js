@@ -21,6 +21,7 @@ export default {
     const { pathname, search } = url
 
     if (pathname === '/api/webdav' || pathname.startsWith('/api/webdav/')) {
+      if (url.hostname === 'bible-memory.unrau.xyz') return new Response(null, { status: 404 })
       // Cached app versions still send WebDAV requests to this origin.
       url.hostname = 'webdav-proxy.unrau.xyz'
       const upstream = new Request(url, request)
