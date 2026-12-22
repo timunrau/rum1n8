@@ -1,3 +1,10 @@
+## [1.69.3](https://github.com/timunrau/rum1n8/compare/v1.69.2...v1.69.3) (2026-12-22)
+
+
+### Bug Fixes
+
+* route managed WebDAV over public Cloudflare egress ([79ed59b](https://github.com/timunrau/rum1n8/commit/79ed59b9484d1c41948b8bd32ff7b8f010eae845))
+
 ## [1.69.2](https://github.com/timunrau/rum1n8/compare/v1.69.1...v1.69.2) (2026-12-22)
 
 
