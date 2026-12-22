@@ -1,3 +1,10 @@
+## [1.70.1](https://github.com/timunrau/rum1n8/compare/v1.70.0...v1.70.1) (2026-12-22)
+
+
+### Bug Fixes
+
+* hide master mode dash separators until words reveal ([8e868de](https://github.com/timunrau/rum1n8/commit/8e868deb7c98624c3c9b6f385d0fbb6559f50e52))
+
 # [1.70.0](https://github.com/timunrau/rum1n8/compare/v1.69.3...v1.70.0) (2026-12-22)
 
 
