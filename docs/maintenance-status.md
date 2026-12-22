@@ -25,6 +25,8 @@ The follow-up cutover attached `rum1n8.unrau.xyz` and `bible-memory.unrau.xyz` a
 
 On tu-prodesk, the standalone WebDAV proxy switched to the verified GHCR `latest` image. The old `rum1n8-proxy` container and the app stack's Watchtower were removed. A separate Watchtower project in `/home/tu/docker/watchtower` monitors the standalone proxy. The one-shot update check scanned one container with zero failures. A disposable WebDAV fixture verified a `PUT` through the standalone URL and a byte-identical `GET` and `PROPFIND` through the Cloudflare app's compatibility endpoint. See [Cloudflare app hosting](hosting.md#cloudflare-app) for verification and rollback.
 
+The Deploy workflow now builds the app assets directly from the released revision, verifies web and Android metadata, and publishes those files to Cloudflare. The standalone WebDAV proxy retains its Docker image build, smoke test, and promotion gates. The previous Worker version is the app rollback target. The direct build, Cloudflare packaging dry run, 478 unit tests, and 296 browser tests passed locally.
+
 ## Node 26 migration — 2026-12-21
 
 [Issue #216](https://github.com/timunrau/rum1n8/issues/216) migrated local development, GitHub Actions, and all three Docker images to Node 26.15.1 LTS in `f730e7acd789dca7b176bf1e929b3a47bcce1997`. The [deployment workflow](https://github.com/timunrau/rum1n8/actions/runs/50891094935) passed the hosted unit and browser suites, published [v1.68.8](https://github.com/timunrau/rum1n8/releases/tag/v1.68.8) from `6a0c0978eb121d77f13ab60a56871ec29f6edaf6`, and verified and promoted all three images. The immutable SHA, release, and `latest` tags resolved to the same digest for each image.

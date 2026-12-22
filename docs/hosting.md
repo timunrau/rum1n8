@@ -1,16 +1,16 @@
 # Hosting Notes
 
-rum1n8 serves the PWA and marketing site from separate Cloudflare Workers. The WebDAV proxy remains a standalone service on the server.
+rum1n8 serves the PWA and marketing site from separate Cloudflare Workers. The WebDAV proxy and Umami run as separate Compose projects on the server.
 
-- `rum1n8-app` serves the PWA at `https://rum1n8.unrau.xyz/app/`. CI publishes `ghcr.io/timunrau/rum1n8-app` and deploys the same verified frontend files to the Worker. The Docker image can still serve the app on host port `1234` for rollback.
+- `rum1n8-app` serves the PWA at `https://rum1n8.unrau.xyz/app/`. CI builds and verifies the static frontend with `npm run build` and packages `dist-app/` for the Worker.
 - `ghcr.io/timunrau/rum1n8-proxy` serves WebDAV on port `3001` in a separate Compose project.
 - The static marketing site builds to `dist-site/` and deploys to Cloudflare Workers Static Assets as the `rum1n8-site` Worker.
 
-GitHub Actions deploys both Workers after image verification. On tu-prodesk, the separate `/home/tu/docker/watchtower` Compose project follows `latest` for the standalone WebDAV proxy.
+GitHub Actions deploys both Workers after the proxy image passes verification. On tu-prodesk, the separate `/home/tu/docker/watchtower` Compose project follows `latest` for the standalone WebDAV proxy.
 
 ## Configuration boundaries
 
-GitHub Actions builds these browser-visible values into the app image and marketing build:
+GitHub Actions builds these browser-visible values into the app and marketing assets:
 
 ```text
 VITE_GOOGLE_CLIENT_ID
@@ -23,13 +23,13 @@ VITE_MARKETING_URL
 VITE_WEBDAV_PROXY_URL
 ```
 
-`VITE_GOOGLE_CLIENT_ID`, `VITE_GOOGLE_CLIENT_SECRET`, `VITE_UMAMI_WEBSITE_ID`, and `VITE_WEBDAV_PROXY_URL` are used by the app image and the app Worker assets copied from it. `VITE_UMAMI_MARKETING_WEBSITE_ID` is used by the marketing Worker. Both builds use the shared public URLs.
+`VITE_GOOGLE_CLIENT_ID`, `VITE_GOOGLE_CLIENT_SECRET`, `VITE_UMAMI_WEBSITE_ID`, and `VITE_WEBDAV_PROXY_URL` are used by the app Worker assets. `VITE_UMAMI_MARKETING_WEBSITE_ID` is used by the marketing Worker. Both builds use the shared public URLs.
 
 The app URL must be `https://rum1n8.unrau.xyz/app/`. The marketing URL must be `https://ruminatebiblememory.com/`. Production builds reject missing, malformed, non-HTTPS, or incorrectly pathed values.
 
-Set `VITE_WEBDAV_PROXY_URL` as a GitHub Actions repository variable before publishing the app image. Use the proxy’s HTTPS URL ending in `/api/webdav`, for example `https://webdav-proxy.unrau.xyz/api/webdav`. A build without this variable uses direct WebDAV connections. Local Vite development can still use a developer-selected proxy.
+Set `VITE_WEBDAV_PROXY_URL` as a GitHub Actions repository variable before deploying the app. Use the proxy’s HTTPS URL ending in `/api/webdav`, for example `https://webdav-proxy.unrau.xyz/api/webdav`. A build without this variable uses direct WebDAV connections. Local Vite development can still use a developer-selected proxy.
 
-Only genuine infrastructure secrets belong in the server `.env`:
+The Umami project uses `/home/tu/docker/umami/.env` for its infrastructure secrets:
 
 ```text
 UMAMI_DB_PASSWORD
@@ -53,7 +53,7 @@ Scope the API token to the Cloudflare account and the `ruminatebiblememory.com` 
 
 ## Cloudflare app
 
-The `deploy-app` job packages the frontend files from the verified SHA-tagged image and uploads them as a Worker version. It promotes the version and checks the public app. If the checks fail after retries, it restores the previous Worker deployment and reports the failure in GitHub Actions.
+The `deploy-app` job builds and verifies the assets from the released Git SHA and uploads the app as a Worker version. It promotes the version and checks the public app. If the checks fail after retries, it restores the previous Worker deployment and reports the failure in GitHub Actions.
 
 The Worker custom domains `rum1n8.unrau.xyz` and `bible-memory.unrau.xyz` are declared in `cloudflare/app/cloudflare.config.ts`. Cloudflare manages their DNS records and certificates. The `bible-memory.unrau.xyz` URL preserves existing app links and sends marketing links to `ruminatebiblememory.com`. The Deploy workflow updates Worker versions using the existing account-level Workers permissions. Changing the custom domains separately requires Workers Routes Write on `unrau.xyz`.
 
@@ -61,25 +61,24 @@ The `rum1n8_require_https` Single Redirect rule on `unrau.xyz` upgrades HTTP req
 
 LAN clients use public DNS for both app hostnames.
 
-To verify the public deployment, point the smoke check at the files from the deployed SHA-tagged image:
+To verify the public deployment, point the smoke check at `dist-app/` from the matching production build:
 
 ```bash
 node scripts/verify-cloudflare-app.mjs dist-app
 ```
 
-For a Worker regression, restore the last verified version from **Deployments** on `rum1n8-app`, then repeat the checks. A server rollback requires restoring the previous proxied A records after detaching the affected custom domains. Keep the fallback container and reverse-proxy entries available if that rollback is needed.
+For a regression, restore the last verified Worker version from **Deployments** on `rum1n8-app`, then repeat the public checks. Keep the custom domains attached during rollback.
 
 ## Reverse proxy
 
 Configure TLS-enabled Proxy Hosts in Nginx Proxy Manager:
 
 ```text
-rum1n8.unrau.xyz          -> fallback app:1234 (server rollback)
-bible-memory.unrau.xyz    -> fallback app:1234 (server rollback)
 <WebDAV proxy hostname>   -> standalone proxy:3001
+analytics.unrau.xyz       -> Umami on server:3002
 ```
 
-Force HTTPS for both. The marketing domain is served directly by the Cloudflare Worker custom domain and does not use Nginx Proxy Manager. Route `/api/webdav` and its subpaths on the proxy hostname to the standalone service. Keep the proxy’s `/health` endpoint internal.
+Force HTTPS for both. Cloudflare Worker custom domains serve the app and marketing hostnames directly. Route `/api/webdav` and its subpaths on the proxy hostname to the standalone service. Keep the proxy’s `/health` endpoint internal.
 
 ## Standalone WebDAV deployment
 
@@ -94,17 +93,17 @@ Set `WEBDAV_PROXY_IMAGE` to a verified SHA-tagged image for a controlled deploym
 
 The Compose file allows requests from `https://rum1n8.unrau.xyz` in browsers. Set `WEBDAV_ALLOWED_ORIGINS` to a comma-separated list of exact origins if the frontend origin changes. WebDAV servers still use each user’s stored URL and credentials.
 
-Cached app versions still call `/api/webdav` on the app hostname. The app Worker forwards those requests to `webdav-proxy.unrau.xyz`, preserving the method, path, query, authorization and body. Keep the equivalent forwarding in Nginx Proxy Manager for the rollback origin. Both paths use the same standalone proxy.
+Cached app versions still call `/api/webdav` on the app hostname. The app Worker forwards those requests to `webdav-proxy.unrau.xyz`, preserving the method, path, query, authorization and body. Both paths use the same standalone proxy.
 
-## Optional analytics overlay
+## Umami analytics
 
-The analytics overlay remains independent of the frontend containers:
+The server's Umami Compose project is in `/home/tu/docker/umami`. It uses the existing external `rum1n8_umami-db-data` volume and serves analytics at `https://analytics.unrau.xyz`.
 
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.analytics.yml up -d
+docker compose -f /home/tu/docker/umami/docker-compose.yml ps
 ```
 
-Set `UMAMI_DB_PASSWORD` and `UMAMI_APP_SECRET` in the server `.env`. Create separate Umami website entries for the app and marketing origins, then put their IDs in the corresponding GitHub Actions secrets.
+Set `UMAMI_DB_PASSWORD` and `UMAMI_APP_SECRET` in the Umami project `.env`. Use separate Umami website entries for the app and marketing origins and set their IDs in the corresponding GitHub Actions secrets.
 
 App users control app analytics from Settings. Marketing visitors control the marketing-origin preference on `/privacy/`; the preferences are intentionally independent.
 
@@ -121,8 +120,6 @@ The callback is served by the app Worker on the app domain.
 ## Routine operations
 
 ```bash
-docker compose ps
-docker compose logs -f rum1n8-app
 docker compose -f docker-compose.webdav.yml logs -f webdav-proxy
 docker compose -f /home/tu/docker/watchtower/docker-compose.yml logs -f watchtower
 ```

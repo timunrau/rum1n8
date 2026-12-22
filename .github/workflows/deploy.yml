@@ -77,40 +77,6 @@ jobs:
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "sha=$RELEASE_SHA" >> "$GITHUB_OUTPUT"
 
-  build-app:
-    needs: release
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      packages: write
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ needs.release.outputs.sha }}
-      - uses: docker/login-action@v4
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: docker/setup-buildx-action@v4
-      - name: Build and publish app SHA
-        uses: docker/build-push-action@v7
-        with:
-          context: .
-          file: ./Dockerfile.app
-          push: true
-          tags: ghcr.io/timunrau/rum1n8-app:${{ needs.release.outputs.sha }}
-          build-args: |
-            VITE_GOOGLE_CLIENT_ID=${{ secrets.VITE_GOOGLE_CLIENT_ID }}
-            VITE_GOOGLE_CLIENT_SECRET=${{ secrets.VITE_GOOGLE_CLIENT_SECRET }}
-            VITE_UMAMI_SCRIPT_URL=${{ secrets.VITE_UMAMI_SCRIPT_URL }}
-            VITE_UMAMI_WEBSITE_ID=${{ secrets.VITE_UMAMI_WEBSITE_ID }}
-            VITE_APP_URL=${{ secrets.VITE_APP_URL }}
-            VITE_MARKETING_URL=${{ secrets.VITE_MARKETING_URL }}
-            VITE_WEBDAV_PROXY_URL=${{ vars.VITE_WEBDAV_PROXY_URL }}
-          cache-from: type=gha,scope=app
-          cache-to: type=gha,mode=max,scope=app
-
   build-proxy:
     needs: release
     runs-on: ubuntu-latest
@@ -138,7 +104,7 @@ jobs:
           cache-to: type=gha,mode=max,scope=proxy
 
   verify-and-promote:
-    needs: [release, build-app, build-proxy]
+    needs: [release, build-proxy]
     runs-on: ubuntu-latest
     permissions:
       packages: write
@@ -146,7 +112,6 @@ jobs:
       SHA: ${{ needs.release.outputs.sha }}
       VERSION: ${{ needs.release.outputs.version }}
       RELEASED: ${{ needs.release.outputs.released }}
-      MARKETING_URL: ${{ secrets.VITE_MARKETING_URL }}
     steps:
       - uses: docker/login-action@v4
         with:
@@ -155,39 +120,8 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
       - uses: docker/setup-buildx-action@v4
 
-      - name: Pull immutable images
-        run: |
-          docker pull "ghcr.io/timunrau/rum1n8-app:$SHA"
-          docker pull "ghcr.io/timunrau/rum1n8-proxy:$SHA"
-
-      - name: Assert image boundaries
-        run: |
-          docker run --rm --entrypoint sh "ghcr.io/timunrau/rum1n8-app:$SHA" -c '
-            test -f /usr/share/nginx/html/app/index.html
-            test -f /usr/share/nginx/html/manifest.webmanifest
-            test -f /usr/share/nginx/html/sw.js
-            test ! -e /usr/share/nginx/html/index.html
-            test ! -e /usr/share/nginx/html/privacy/index.html
-          '
-
-      - name: Smoke-test frontend images
-        run: |
-          trap 'docker rm -f rum1n8-smoke-app >/dev/null 2>&1 || true' EXIT
-          docker run -d --name rum1n8-smoke-app -p 127.0.0.1:18080:80 "ghcr.io/timunrau/rum1n8-app:$SHA"
-          for attempt in {1..20}; do
-            curl -fsS http://127.0.0.1:18080/health >/dev/null && break
-            sleep 1
-          done
-          test "$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/app/)" = "200"
-          test "$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/app/deep-link)" = "200"
-          test "$(curl -sS -o /dev/null -w '%{redirect_url}' 'http://127.0.0.1:18080/app/index.html?view=stats')" = "http://127.0.0.1:18080/app/?view=stats"
-          test "$(curl -sS -o /dev/null -w '%{redirect_url}' 'http://127.0.0.1:18080/?view=stats&mode=master')" = "http://127.0.0.1:18080/app/?view=stats&mode=master"
-          curl -fsS http://127.0.0.1:18080/manifest.webmanifest >/dev/null
-          curl -fsS http://127.0.0.1:18080/.well-known/assetlinks.json >/dev/null
-          test "$(curl -sS -o /dev/null -w '%{redirect_url}' 'http://127.0.0.1:18080/privacy?from=old')" = "${MARKETING_URL}privacy/?from=old"
-          test "$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/voice-model/sherpa-en-v1.13.7/sherpa-onnx-wasm-main-asr.data)" = "404"
-          test "$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/voice-model/)" = "404"
-          test "$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/api/webdav)" = "404"
+      - name: Pull the immutable proxy image
+        run: docker pull "ghcr.io/timunrau/rum1n8-proxy:$SHA"
 
       - name: Smoke-test standalone WebDAV proxy
         run: |
@@ -205,23 +139,20 @@ jobs:
           grep -qi '^access-control-allow-origin: https://app\.example\.test' <<< "$headers"
           grep -qi '^access-control-allow-headers: .*Authorization' <<< "$headers"
 
-      - name: Promote verified images
+      - name: Promote the verified proxy image
         run: |
-          for package in rum1n8-app rum1n8-proxy; do
-            source="ghcr.io/timunrau/$package:$SHA"
-            tags=(-t "ghcr.io/timunrau/$package:latest")
-            if [ "$RELEASED" = "true" ]; then
-              tags+=(-t "ghcr.io/timunrau/$package:$VERSION")
-            fi
-            docker buildx imagetools create "${tags[@]}" "$source"
-          done
+          source="ghcr.io/timunrau/rum1n8-proxy:$SHA"
+          tags=(-t "ghcr.io/timunrau/rum1n8-proxy:latest")
+          if [ "$RELEASED" = "true" ]; then
+            tags+=(-t "ghcr.io/timunrau/rum1n8-proxy:$VERSION")
+          fi
+          docker buildx imagetools create "${tags[@]}" "$source"
 
   deploy-app:
     needs: [release, verify-and-promote]
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      packages: read
     env:
       SHA: ${{ needs.release.outputs.sha }}
     steps:
@@ -233,21 +164,21 @@ jobs:
           node-version-file: '.nvmrc'
           cache: 'npm'
       - run: npm ci
-      - uses: docker/login-action@v4
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Package the verified frontend image for Cloudflare
-        run: |
-          image="ghcr.io/timunrau/rum1n8-app:$SHA"
-          docker pull "$image"
-          container=$(docker create "$image")
-          trap 'docker rm "$container" >/dev/null' EXIT
-          mkdir -p dist-app
-          docker cp "$container:/usr/share/nginx/html/." dist-app/
-          node scripts/package-cloudflare-app.mjs dist-app
+      - name: Build and verify production frontend assets
+        env:
+          VITE_GOOGLE_CLIENT_ID: ${{ secrets.VITE_GOOGLE_CLIENT_ID }}
+          VITE_GOOGLE_CLIENT_SECRET: ${{ secrets.VITE_GOOGLE_CLIENT_SECRET }}
+          VITE_UMAMI_SCRIPT_URL: ${{ secrets.VITE_UMAMI_SCRIPT_URL }}
+          VITE_UMAMI_WEBSITE_ID: ${{ secrets.VITE_UMAMI_WEBSITE_ID }}
+          VITE_UMAMI_MARKETING_WEBSITE_ID: ${{ secrets.VITE_UMAMI_MARKETING_WEBSITE_ID }}
+          VITE_APP_URL: ${{ secrets.VITE_APP_URL }}
+          VITE_MARKETING_URL: ${{ secrets.VITE_MARKETING_URL }}
+          VITE_WEBDAV_PROXY_URL: ${{ vars.VITE_WEBDAV_PROXY_URL }}
+        run: npm run build
+
+      - name: Package the verified app assets for Cloudflare
+        run: node scripts/package-cloudflare-app.mjs dist-app
 
       - name: Deploy and verify the app Worker
         env:
