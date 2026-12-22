@@ -216,6 +216,62 @@ jobs:
             docker buildx imagetools create "${tags[@]}" "$source"
           done
 
+  deploy-app:
+    needs: [release, verify-and-promote]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    env:
+      SHA: ${{ needs.release.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.release.outputs.sha }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'npm'
+      - run: npm ci
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Package the verified frontend image for Cloudflare
+        run: |
+          image="ghcr.io/timunrau/rum1n8-app:$SHA"
+          docker pull "$image"
+          container=$(docker create "$image")
+          trap 'docker rm "$container" >/dev/null' EXIT
+          mkdir -p dist-app
+          docker cp "$container:/usr/share/nginx/html/." dist-app/
+          node scripts/package-cloudflare-app.mjs dist-app
+
+      - name: Deploy and verify the app Worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        working-directory: cloudflare/app
+        run: |
+          cf=../../node_modules/.bin/cf
+          previous=$($cf workers deployments list --worker rum1n8-app --per-page 1 --quiet |
+            jq -ce '.deployments[0].versions | select(length > 0)')
+          $cf workers versions create --prebuilt --tag "$SHA"
+          version=$($cf workers versions list --worker rum1n8-app --per-page 1 --quiet |
+            jq -er --arg sha "$SHA" '.[0] | select(.annotations["workers/tag"] == $sha) | .id')
+          candidate=$(jq -cn --arg id "$version" '[{version_id: $id, percentage: 100}]')
+          $cf workers deployments create --worker rum1n8-app --strategy percentage --versions "$candidate"
+          for attempt in {1..6}; do
+            if node ../../scripts/verify-cloudflare-app.mjs ../../dist-app; then
+              exit 0
+            fi
+            sleep 5
+          done
+          $cf workers deployments create --worker rum1n8-app --strategy percentage --versions "$previous"
+          exit 1
+
   deploy-site:
     needs: [release, verify-and-promote]
     runs-on: ubuntu-latest

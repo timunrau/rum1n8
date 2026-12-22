@@ -1,16 +1,16 @@
 # Hosting Notes
 
-rum1n8 deploys as two independently published application images and one static marketing site:
+rum1n8 serves the PWA and marketing site from separate Cloudflare Workers. The WebDAV proxy remains a standalone service on the server.
 
-- `ghcr.io/timunrau/rum1n8-app` serves the PWA on host port `1234`.
+- `rum1n8-app` serves the PWA at `https://rum1n8.unrau.xyz/app/`. CI publishes `ghcr.io/timunrau/rum1n8-app` and deploys the same verified frontend files to the Worker. The Docker image can still serve the app on host port `1234` for rollback.
 - `ghcr.io/timunrau/rum1n8-proxy` serves WebDAV on port `3001` in a separate Compose project.
 - The static marketing site builds to `dist-site/` and deploys to Cloudflare Workers Static Assets as the `rum1n8-site` Worker.
 
-Watchtower follows `latest` for the app container. Deploy the proxy independently. GitHub Actions deploys the marketing Worker automatically after image verification.
+Watchtower follows `latest` for the fallback app container. Deploy the proxy independently. GitHub Actions deploys both Workers after image verification.
 
 ## Configuration boundaries
 
-GitHub Actions builds these browser-visible values into the app image and marketing Worker:
+GitHub Actions builds these browser-visible values into the app image and marketing build:
 
 ```text
 VITE_GOOGLE_CLIENT_ID
@@ -23,7 +23,7 @@ VITE_MARKETING_URL
 VITE_WEBDAV_PROXY_URL
 ```
 
-`VITE_GOOGLE_CLIENT_ID`, `VITE_GOOGLE_CLIENT_SECRET`, `VITE_UMAMI_WEBSITE_ID`, and `VITE_WEBDAV_PROXY_URL` are used by the app image. `VITE_UMAMI_MARKETING_WEBSITE_ID` is used by the marketing Worker. Both builds use the shared public URLs.
+`VITE_GOOGLE_CLIENT_ID`, `VITE_GOOGLE_CLIENT_SECRET`, `VITE_UMAMI_WEBSITE_ID`, and `VITE_WEBDAV_PROXY_URL` are used by the app image and the app Worker assets copied from it. `VITE_UMAMI_MARKETING_WEBSITE_ID` is used by the marketing Worker. Both builds use the shared public URLs.
 
 The app URL must be `https://rum1n8.unrau.xyz/app/`. The marketing URL must be `https://ruminatebiblememory.com/`. Production builds reject missing, malformed, non-HTTPS, or incorrectly pathed values.
 
@@ -51,12 +51,28 @@ CLOUDFLARE_ACCOUNT_ID
 
 Scope the API token to the Cloudflare account and the `ruminatebiblememory.com` zone. It needs permission to deploy Workers, manage Workers routes and custom domains, and update DNS records. The production hostname is declared in `cloudflare.config.ts`. See [Cloudflare marketing site](cloudflare-marketing-site.md) for verification and rollback.
 
+## Cloudflare app
+
+The `deploy-app` job packages the frontend files from the verified SHA-tagged image and uploads them as a Worker version. It promotes the version and checks the public app. If the checks fail after retries, it restores the previous Worker deployment and reports the failure in GitHub Actions.
+
+The `rum1n8.unrau.xyz/*` route is declared in `cloudflare/app/cloudflare.config.ts`. The existing proxied DNS record provides a fallback to Nginx Proxy Manager if the Worker route is removed. The Deploy workflow updates Worker versions using the existing account-level Workers permissions. Applying the route separately requires Workers Routes Write on `unrau.xyz`.
+
+LAN clients need public DNS for `rum1n8.unrau.xyz` to reach the Worker. Remove the pfSense override for that hostname after public verification, then allow clients to refresh their DNS caches.
+
+To verify the public deployment, point the smoke check at the files from the deployed SHA-tagged image:
+
+```bash
+node scripts/verify-cloudflare-app.mjs dist-app
+```
+
+For a Worker regression, restore the last verified version from **Deployments** on `rum1n8-app`, then repeat the checks. To return traffic to the server, remove the `rum1n8.unrau.xyz/*` route from `rum1n8-app`. Keep the fallback container and the app hostname's reverse-proxy entry available for that rollback.
+
 ## Reverse proxy
 
 Configure TLS-enabled Proxy Hosts in Nginx Proxy Manager:
 
 ```text
-rum1n8.unrau.xyz          -> server:1234
+rum1n8.unrau.xyz          -> fallback app:1234
 <WebDAV proxy hostname>   -> standalone proxy:3001
 ```
 
@@ -75,9 +91,7 @@ Set `WEBDAV_PROXY_IMAGE` to a verified SHA-tagged image for a controlled deploym
 
 The Compose file allows requests from `https://rum1n8.unrau.xyz` in browsers. Set `WEBDAV_ALLOWED_ORIGINS` to a comma-separated list of exact origins if the frontend origin changes. WebDAV servers still use each user’s stored URL and credentials.
 
-Before publishing the updated app, configure temporary forwarding in Nginx Proxy Manager for `/api/webdav` and its subpaths on the **app hostname** to the standalone proxy. Preserve the path, method, headers and body. Verify sync from the existing app and from a build using the new proxy hostname before updating the app container. The two paths should reach the same proxy. Keep the old path until aggregate legacy request counts drop off, then remove it from Nginx Proxy Manager. Retain the prior app and proxy image tags during the rollout. If rolling back the app, keep both paths available for older and newer clients.
-
-The app can also run from the `dist-app/` static build. Keep the current app hostname and `/app/` path when moving hosting providers. Port the app’s redirects, `/app/` fallback and cache headers from `nginx.app.conf.template`, and preserve the service worker, manifest, Google Drive callback and Android asset-links endpoints. Move the static host after the legacy WebDAV path is retired to avoid carrying that route to the new host.
+Cached app versions still call `/api/webdav` on the app hostname. The app Worker forwards those requests to `webdav-proxy.unrau.xyz`, preserving the method, path, query, authorization and body. Keep the equivalent forwarding in Nginx Proxy Manager for the rollback origin. Both paths use the same standalone proxy.
 
 ## Optional analytics overlay
 
@@ -99,7 +113,7 @@ Keep the existing OAuth redirect URI:
 https://rum1n8.unrau.xyz/gdrive-callback.html
 ```
 
-The callback is served by the app container on the app domain.
+The callback is served by the app Worker on the app domain.
 
 ## Routine operations
 

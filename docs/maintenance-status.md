@@ -13,6 +13,14 @@ Last updated: 2026-12-21 (America/Winnipeg). Owner for all entries below: reposi
 
 The Node schedule was checked again on 2026-12-11. The Vitest and PWA plugin release dates were confirmed on 2026-12-04.
 
+## App hosting cutover — 2026-12-21
+
+The `rum1n8-app` Worker took over `rum1n8.unrau.xyz/*` with the existing v1.69.0 frontend files from image tag `f2d6938189350134804a91cbfda1cfa6aeafc48e`. The live Worker version at cutover was `22a9e7c4-6b1c-4f01-8ca2-e7a7dfe954c1`. The app hostname, `/app/` path, and root service worker scope were preserved. Legacy WebDAV requests on the app hostname now reach the same standalone proxy through the Worker.
+
+The Cloudflare staging and public checks passed for app assets, legacy links, cache headers, Google Drive callback, Android asset links, and the two WebDAV entry points. A browser profile created before cutover retained synthetic saved verses and reloaded offline through Cloudflare. A clean Node 26.15.1 install, 478 unit tests, 296 browser tests, production builds, and Android association metadata checks passed. The lockfile added direct declarations for the Cloudflare packaging libraries at their already-resolved versions, and the audit results were unchanged.
+
+The maintainer can remove the pfSense override for `rum1n8.unrau.xyz` after public verification. Keep the Docker origin available for rollback. See [Cloudflare app hosting](hosting.md#cloudflare-app) for deployment verification and rollback.
+
 ## Node 26 migration — 2026-12-21
 
 [Issue #216](https://github.com/timunrau/rum1n8/issues/216) migrated local development, GitHub Actions, and all three Docker images to Node 26.15.1 LTS in `f730e7acd789dca7b176bf1e929b3a47bcce1997`. The [deployment workflow](https://github.com/timunrau/rum1n8/actions/runs/50891094935) passed the hosted unit and browser suites, published [v1.68.8](https://github.com/timunrau/rum1n8/releases/tag/v1.68.8) from `6a0c0978eb121d77f13ab60a56871ec29f6edaf6`, and verified and promoted all three images. The immutable SHA, release, and `latest` tags resolved to the same digest for each image.
