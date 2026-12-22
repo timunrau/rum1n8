@@ -1,6 +1,6 @@
 # Maintenance register
 
-Last updated: 2026-12-21 (America/Winnipeg). Owner for all entries below: repository maintainer. This is the live task list; historical reviews retain their original findings and decisions.
+Last updated: 2026-12-22 (America/Winnipeg). Owner for all entries below: repository maintainer. This is the live task list; historical reviews retain their original findings and decisions.
 
 ## Scheduled work
 
@@ -12,6 +12,15 @@ Last updated: 2026-12-21 (America/Winnipeg). Owner for all entries below: reposi
 | Existing audit backlog | The 2026-10-27 root lockfile audit reported 23 affected packages, including 2 critical and 10 high. The [October 16 review](maintenance-2026-10-16.md#remaining-audit-findings) records earlier findings. Dependabot alerts and security updates were restored on 2026-12-04. See the [initial security triage](#security-coverage-and-initial-triage--2026-12-04) for current findings | The original 2026-10-28 critical and 2026-10-30 high triage deadlines passed. Recover original advisory-level discovery dates and prioritize overdue applicable findings immediately | See the dated actions below. Any missed applicable remediation deadline requires an explicit maintainer decision |
 
 The Node schedule was checked again on 2026-12-11. The Vitest and PWA plugin release dates were confirmed on 2026-12-04.
+
+## WebDAV proxy security remediation — 2026-12-22
+
+| Finding | Remediation and validation | Next action / deadline |
+| --- | --- | --- |
+| High, public WebDAV proxy accepted caller-chosen destinations with access to the home server network | Require HTTPS and public destination addresses, validate DNS answers when opening each connection, block configured deployment ranges, and suppress redirects. A disposable Docker fixture verified connection checks, uploads, downloads, certificate validation, IPv4 and IPv6, and rejection of private and configured destinations | Deploy the proxy image and verify outbound isolation from the home network, including any publicly numbered routes back into it. See [standalone WebDAV deployment](hosting.md#standalone-webdav-deployment). Remediation due 2027-01-05 |
+| High, legacy WebDAV route could serve active upstream content on the app origin | Restrict forwarded headers and serve upstream bodies as attachments under a sandbox policy. A local Worker check verified cached-client requests and response isolation | Deploy the Worker and verify connection, upload, and download through the legacy route. Remediation due 2027-01-05 |
+
+Validated locally on base `7cd5e1f` with Node 26.15.1. Clean install, 478 unit tests, 296 browser tests, production builds, Android association metadata, Cloudflare packaging, and the proxy image build passed. The image audit reported zero production advisories. Both fixes await release and production verification.
 
 ## App hosting cutover — 2026-12-21
 

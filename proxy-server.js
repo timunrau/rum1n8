@@ -1,3 +1,6 @@
+import { lookup } from 'node:dns'
+import { Agent } from 'node:https'
+import { BlockList, isIP } from 'node:net'
 import express from 'express'
 import { createProxyMiddleware } from 'http-proxy-middleware'
 import cors from 'cors'
@@ -6,8 +9,49 @@ const app = express()
 const PORT = process.env.PROXY_PORT || 3001
 const NEXTCLOUD_URL = process.env.NEXTCLOUD_URL || ''
 const WEBDAV_PATH = '/api/webdav'
+const webdavMethods = ['GET', 'PUT', 'PROPFIND']
 const allowedOrigins = new Set((process.env.WEBDAV_ALLOWED_ORIGINS || 'http://localhost:5173,http://127.0.0.1:5173')
   .split(',').map(origin => origin.trim()).filter(Boolean))
+
+const globalIpv6 = new BlockList()
+globalIpv6.addSubnet('2000::', 3, 'ipv6')
+const blockedNetworks = new BlockList()
+// IANA special-purpose ranges inside the public IPv4 and IPv6 address space.
+const blockedCidrs = [
+  '0.0.0.0/8', '10.0.0.0/8', '100.64.0.0/10', '127.0.0.0/8', '169.254.0.0/16', '172.16.0.0/12',
+  '192.0.0.0/24', '192.0.2.0/24', '192.31.196.0/24', '192.52.193.0/24', '192.88.99.0/24',
+  '192.168.0.0/16', '192.175.48.0/24', '198.18.0.0/15', '198.51.100.0/24', '203.0.113.0/24', '224.0.0.0/3',
+  '2001::/23', '2001:db8::/32', '2002::/16', '2620:4f:8000::/48', '3ffe::/16', '3fff::/20',
+  ...(process.env.WEBDAV_BLOCKED_NETWORKS || '').split(',').map(cidr => cidr.trim()).filter(Boolean),
+]
+for (const cidr of blockedCidrs) {
+  const [address, prefix, extra] = cidr.split('/')
+  const family = isIP(address)
+  if (!family || !/^\d{1,3}$/.test(prefix) || extra !== undefined) {
+    throw new Error('WEBDAV_BLOCKED_NETWORKS must contain valid IPv4 or IPv6 CIDRs')
+  }
+  blockedNetworks.addSubnet(address, Number(prefix), family === 4 ? 'ipv4' : 'ipv6')
+}
+
+function isPublicAddress(address, family) {
+  if (family === 4) return !blockedNetworks.check(address, 'ipv4')
+  return family === 6 && globalIpv6.check(address, 'ipv6') && !blockedNetworks.check(address, 'ipv6')
+}
+
+const upstreamAgent = new Agent({
+  lookup(hostname, options, callback) {
+    // Node connects directly to the addresses returned here and still verifies TLS for the target hostname.
+    lookup(hostname.replace(/^\[|\]$/g, ''), { ...options, all: true }, (error, addresses) => {
+      if (error) return callback(error)
+      if (!addresses.length || addresses.some(({ address, family }) => !isPublicAddress(address, family))) {
+        return callback(Object.assign(new Error('WebDAV destination is not public'), { code: 'WEBDAV_PRIVATE_TARGET' }))
+      }
+      const [{ address, family }] = addresses
+      if (options.all) return callback(null, addresses)
+      callback(null, address, family)
+    })
+  },
+})
 
 app.get('/health', (req, res) => {
   res.set('Cache-Control', 'no-store').json({ status: 'ok' })
@@ -20,12 +64,13 @@ app.use((req, res, next) => {
 })
 app.use(cors({
   origin: (origin, callback) => callback(null, allowedOrigins.has(origin)),
-  methods: ['GET', 'PUT', 'PROPFIND', 'OPTIONS'],
+  methods: [...webdavMethods, 'OPTIONS'],
   allowedHeaders: ['Authorization', 'X-WebDAV-Target', 'Depth', 'Content-Type'],
   exposedHeaders: ['ETag', 'OC-ETag', 'Content-Type', 'Content-Length'],
 }))
 app.use((req, res, next) => {
   if (req.method === 'OPTIONS') return res.sendStatus(403)
+  if (!webdavMethods.includes(req.method)) return res.set('Allow', webdavMethods.join(', ')).sendStatus(405)
   next()
 })
 
@@ -41,8 +86,14 @@ app.use((req, res, next) => {
   } catch {
     return res.status(400).json({ error: 'Invalid WebDAV server URL' })
   }
-  if (target.protocol !== 'https:' && target.protocol !== 'http:') {
-    return res.status(400).json({ error: 'WebDAV server URL must use HTTP or HTTPS' })
+  if (target.protocol !== 'https:' || target.username || target.password) {
+    return res.status(400).json({ error: 'WebDAV server URL must use HTTPS without embedded credentials' })
+  }
+  const hostname = target.hostname.replace(/^\[|\]$/g, '')
+  const family = isIP(hostname)
+  // Node skips the connection lookup for IP literals.
+  if (family && !isPublicAddress(hostname, family)) {
+    return res.status(400).json({ error: 'WebDAV server must resolve to public IP addresses' })
   }
 
   // The managed endpoint includes a prefix; the development proxy also accepts the WebDAV path directly.
@@ -61,28 +112,31 @@ app.use((req, res, next) => {
   // Leave the request body unread here so file uploads stream through the proxy.
   const proxy = createProxyMiddleware({
     target: target.origin,
+    agent: upstreamAgent,
     changeOrigin: true,
+    secure: true,
+    followRedirects: false,
     pathRewrite: () => requestPath,
     timeout: 60000,
     proxyTimeout: 60000,
     on: {
-      proxyReq: (proxyReq) => {
-        proxyReq.removeHeader('x-webdav-target')
-        proxyReq.removeHeader('cookie')
-        proxyReq.setTimeout(60000)
-      },
       proxyRes: (proxyRes, req, res) => {
         if (proxyRes.headers.vary) res.vary(proxyRes.headers.vary)
         delete proxyRes.headers.vary
         delete proxyRes.headers['cache-control']
         delete proxyRes.headers['set-cookie']
+        delete proxyRes.headers.refresh
+        if (proxyRes.statusCode >= 300 && proxyRes.statusCode < 400) delete proxyRes.headers.location
         for (const header of Object.keys(proxyRes.headers)) {
           if (header.startsWith('access-control-')) delete proxyRes.headers[header]
         }
       },
       error: (err, req, res) => {
-        console.error('[Proxy] Upstream request failed:', err.code || err.name)
         if (res.headersSent) return
+        if (err.code === 'WEBDAV_PRIVATE_TARGET') {
+          return res.status(400).json({ error: 'WebDAV server must resolve to public IP addresses' })
+        }
+        console.error('[Proxy] Upstream request failed:', err.code || err.name)
         if (err.code === 'ECONNRESET' || err.code === 'ETIMEDOUT') {
           res.status(504).json({ error: 'Gateway timeout: The request took too long to respond' })
         } else {
@@ -92,6 +146,8 @@ app.use((req, res, next) => {
     },
   })
 
+  delete req.headers['x-webdav-target']
+  delete req.headers.cookie
   proxy(req, res, next)
 })
 

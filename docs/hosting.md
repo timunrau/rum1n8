@@ -109,9 +109,11 @@ docker compose ps
 
 For the server's proxy configuration and rollback procedure, see the [homelab runbook](https://github.com/timunrau/homelab-server/blob/main/docs/operations.md#standalone-ruminate-webdav-proxy).
 
-Set `WEBDAV_ALLOWED_ORIGINS` in the proxy service environment to a comma-separated list of exact origins if the frontend origin changes. WebDAV servers still use each user’s stored URL and credentials.
+Set `WEBDAV_ALLOWED_ORIGINS` in the proxy service environment to a comma-separated list of exact origins if the frontend origin changes. Users can sync to their own publicly reachable WebDAV server over HTTPS. Use the final WebDAV URL and a trusted TLS certificate. The proxy checks the addresses returned by DNS before it connects and blocks private and special-use networks.
 
-Cached app versions still call `/api/webdav` on the app hostname. The app Worker forwards those requests to `webdav-proxy.unrau.xyz`, preserving the method, path, query, authorization and body. Both paths use the same standalone proxy.
+Set `WEBDAV_BLOCKED_NETWORKS` in the proxy service environment to a comma-separated list of any additional CIDRs the proxy must never reach. On the home server, include globally routed LAN prefixes and public ingress addresses that can route back inside. At the host firewall, isolate the proxy’s outbound traffic from the LAN, other Docker services, and any routes that can reach them through the public gateway. Keep the block in sync with WAN and IPv6 prefix changes.
+
+Cached app versions still call `/api/webdav` on the app hostname. The Worker forwards their `GET`, `PUT`, and `PROPFIND` requests to the standalone proxy with the sync body and credentials. It serves responses as downloads with a sandbox policy and forwards only the response headers needed for sync. Cached clients can still read the responses through `fetch`.
 
 ## Google Drive
 
