@@ -2,7 +2,7 @@
 
 The GitHub Actions Deploy workflow builds the marketing site to `dist-site/` and publishes it to the `rum1n8-site` Worker. The Worker serves [ruminatebiblememory.com](https://ruminatebiblememory.com/) as a custom domain. Cloudflare manages the hostname's DNS record and certificate. The zone's Always Use HTTPS setting redirects HTTP requests, and a Cloudflare redirect rule sends `www.ruminatebiblememory.com` to the canonical hostname with the original path and query string.
 
-The production domain lives in `cloudflare.config.ts`. The build generates `_redirects` for legacy links and `_headers` for security and caching. The home network's AdGuard Home forwards queries for `ruminatebiblememory.com` to Cloudflare DNS so the router's old LAN answer cannot send marketing visitors to the retired container.
+The production domain lives in `cloudflare.config.ts`. The build generates `_redirects` for legacy links and `_headers` for security and caching. The marketing hostnames use public Cloudflare DNS on the LAN. If a local override sends a marketing hostname to the retired container, ask the operator to remove that override in pfSense.
 
 ## Verify a deployment
 
