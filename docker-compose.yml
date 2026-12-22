@@ -12,19 +12,6 @@ services:
       retries: 3
       start_period: 40s
 
-  rum1n8-site:
-    image: ghcr.io/timunrau/rum1n8-site:latest
-    container_name: rum1n8-site
-    ports:
-      - "1235:80"
-    restart: unless-stopped
-    healthcheck:
-      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://127.0.0.1/health"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 10s
-
   watchtower:
     image: containrrr/watchtower
     container_name: watchtower
@@ -35,4 +22,4 @@ services:
       - WATCHTOWER_CLEANUP=true
       - WATCHTOWER_POLL_INTERVAL=60
       - WATCHTOWER_ROLLING_RESTART=true
-    command: rum1n8-app rum1n8-site
+    command: rum1n8-app

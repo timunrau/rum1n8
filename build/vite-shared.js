@@ -310,7 +310,6 @@ export function createMarketingFilesPlugin(metadata, pages) {
         fileName: '_headers',
         source: SITE_HEADERS,
       })
-      this.emitFile({ type: 'asset', fileName: 'health', source: 'healthy\n' })
     },
   }
 }

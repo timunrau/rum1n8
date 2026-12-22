@@ -4,7 +4,6 @@ import { describe, expect, it } from 'vitest'
 const compose = readFileSync(new URL('../docker-compose.yml', import.meta.url), 'utf8')
 const proxyCompose = readFileSync(new URL('../docker-compose.webdav.yml', import.meta.url), 'utf8')
 const appDockerfile = readFileSync(new URL('../Dockerfile.app', import.meta.url), 'utf8')
-const siteDockerfile = readFileSync(new URL('../Dockerfile.site', import.meta.url), 'utf8')
 const cutover = readFileSync(new URL('../docs/domain-split-cutover.md', import.meta.url), 'utf8')
 const hosting = readFileSync(new URL('../docs/hosting.md', import.meta.url), 'utf8')
 
@@ -36,7 +35,7 @@ describe('deployment operations documentation', () => {
   })
 
   it('probes Nginx over IPv4 so Alpine health checks match its listen socket', () => {
-    for (const deploymentFile of [compose, appDockerfile, siteDockerfile]) {
+    for (const deploymentFile of [compose, appDockerfile]) {
       expect(deploymentFile).toContain('http://127.0.0.1/health')
       expect(deploymentFile).not.toContain('http://localhost/health')
     }

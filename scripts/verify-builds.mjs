@@ -67,7 +67,6 @@ for (const path of [
   'marketing/screenshot-empty.png',
   'robots.txt',
   'sitemap.xml',
-  'health',
   '_redirects',
   '_headers',
 ]) {

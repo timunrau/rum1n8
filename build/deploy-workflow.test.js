@@ -29,7 +29,6 @@ describe('deployment promotion gate', () => {
     expect(workflow).toContain('run: npx cf deploy ./dist-site --tag "${{ needs.release.outputs.sha }}"')
     expect(workflow).toContain('CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}')
     expect(workflow).toContain('CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}')
-    expect(workflow).toContain('CF_SITE_ATTACH_DOMAIN: ${{ vars.CF_SITE_ATTACH_DOMAIN }}')
   })
 
   it('checks the app health endpoint before exercising the container', () => {

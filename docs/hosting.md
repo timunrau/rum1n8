@@ -49,9 +49,7 @@ CLOUDFLARE_API_TOKEN
 CLOUDFLARE_ACCOUNT_ID
 ```
 
-Scope the API token to the Cloudflare account and the `ruminatebiblememory.com` zone. It needs permission to create and deploy Workers, edit Workers routes and custom domains, and edit DNS records. Set the repository variable `CF_SITE_ATTACH_DOMAIN` to `true` only after the legacy DNS record has been removed; leave it unset while testing the Worker on its `workers.dev` address. See [Cloudflare marketing site](cloudflare-marketing-site.md) for the one-time move and rollback procedure.
-
-The legacy `Dockerfile.site`, `nginx.site.conf`, and `rum1n8-site` Compose service remain in the repository while the previous container is kept as rollback until the Cloudflare deployment is accepted.
+Scope the API token to the Cloudflare account and the `ruminatebiblememory.com` zone. It needs permission to deploy Workers, manage Workers routes and custom domains, and update DNS records. The production hostname is declared in `cloudflare.config.ts`. See [Cloudflare marketing site](cloudflare-marketing-site.md) for verification and rollback.
 
 ## Reverse proxy
 
