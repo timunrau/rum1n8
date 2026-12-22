@@ -10,7 +10,24 @@ services:
         VITE_GOOGLE_CLIENT_SECRET: "${VITE_GOOGLE_CLIENT_SECRET:-}"
         VITE_UMAMI_SCRIPT_URL: "${VITE_UMAMI_SCRIPT_URL:-}"
         VITE_UMAMI_WEBSITE_ID: "${VITE_UMAMI_WEBSITE_ID:-}"
-        VITE_WEBDAV_PROXY_URL: "${VITE_WEBDAV_PROXY_URL:-}"
+        VITE_WEBDAV_PROXY_URL: "${VITE_WEBDAV_PROXY_URL-/api/webdav}"
     ports:
-      - "${RUM1N8_PORT:-1234}:80"
+      - "${RUM1N8_BIND_ADDRESS:-127.0.0.1}:${RUM1N8_PORT:-1234}:80"
+    depends_on:
+      - rum1n8-proxy
+    restart: unless-stopped
+
+  rum1n8-proxy:
+    build:
+      context: .
+      dockerfile: Dockerfile.proxy
+    user: node
+    environment:
+      WEBDAV_ALLOWED_ORIGINS: ""
+      WEBDAV_BLOCKED_NETWORKS: "${WEBDAV_BLOCKED_NETWORKS:-}"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/health', { signal: AbortSignal.timeout(3000) }).then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
     restart: unless-stopped

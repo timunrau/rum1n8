@@ -10,7 +10,9 @@ const PORT = process.env.PROXY_PORT || 3001
 const NEXTCLOUD_URL = process.env.NEXTCLOUD_URL || ''
 const WEBDAV_PATH = '/api/webdav'
 const webdavMethods = ['GET', 'PUT', 'PROPFIND']
-const allowedOrigins = new Set((process.env.WEBDAV_ALLOWED_ORIGINS || 'http://localhost:5173,http://127.0.0.1:5173')
+const webdavTypes = new Set(['application/json', 'application/xml', 'text/xml', 'text/plain'])
+const webdavResponseHeaders = new Set(['content-encoding', 'content-length', 'content-type', 'etag', 'oc-etag'])
+const allowedOrigins = new Set((process.env.WEBDAV_ALLOWED_ORIGINS ?? 'http://localhost:5173,http://127.0.0.1:5173')
   .split(',').map(origin => origin.trim()).filter(Boolean))
 
 const globalIpv6 = new BlockList()
@@ -59,7 +61,12 @@ app.get('/health', (req, res) => {
 
 app.use((req, res, next) => {
   res.vary('Origin')
-  res.set('Cache-Control', 'no-store')
+  res.set({
+    'Cache-Control': 'no-store',
+    'Content-Disposition': 'attachment',
+    'Content-Security-Policy': "sandbox; default-src 'none'; frame-ancestors 'none'",
+    'X-Content-Type-Options': 'nosniff',
+  })
   next()
 })
 app.use(cors({
@@ -120,15 +127,14 @@ app.use((req, res, next) => {
     timeout: 60000,
     proxyTimeout: 60000,
     on: {
-      proxyRes: (proxyRes, req, res) => {
-        if (proxyRes.headers.vary) res.vary(proxyRes.headers.vary)
-        delete proxyRes.headers.vary
-        delete proxyRes.headers['cache-control']
-        delete proxyRes.headers['set-cookie']
-        delete proxyRes.headers.refresh
-        if (proxyRes.statusCode >= 300 && proxyRes.statusCode < 400) delete proxyRes.headers.location
+      proxyRes: (proxyRes) => {
         for (const header of Object.keys(proxyRes.headers)) {
-          if (header.startsWith('access-control-')) delete proxyRes.headers[header]
+          if (!webdavResponseHeaders.has(header)) delete proxyRes.headers[header]
+        }
+        const contentType = proxyRes.headers['content-type']
+        const mediaType = contentType?.split(';', 1)[0].trim().toLowerCase()
+        if (!webdavTypes.has(mediaType)) {
+          proxyRes.headers['content-type'] = 'application/octet-stream'
         }
       },
       error: (err, req, res) => {

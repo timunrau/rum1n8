@@ -16,4 +16,10 @@ if (!template.includes('__MARKETING_ORIGIN__')) {
   throw new Error(`Missing __MARKETING_ORIGIN__ placeholder in ${inputPath}.`)
 }
 
-await writeFile(outputPath, template.replaceAll('__MARKETING_ORIGIN__', marketingOrigin))
+const proxyUrl = process.env.VITE_WEBDAV_PROXY_URL?.trim().replace(/\/+$/, '')
+const webdavLocation = proxyUrl === '/api/webdav'
+  ? await readFile(new URL('../nginx.webdav.conf', import.meta.url), 'utf8')
+  : ''
+
+await writeFile(outputPath, template.replaceAll('__MARKETING_ORIGIN__', marketingOrigin)
+  .replace('__WEBDAV_LOCATION__', () => webdavLocation))

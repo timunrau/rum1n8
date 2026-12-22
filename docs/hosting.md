@@ -18,18 +18,19 @@ cd rum1n8
 cp .env.example .env
 ```
 
-Set `VITE_APP_URL` to the public HTTPS URL of your app, including `/app/`, such as `https://app.example.com/app/`. Keep `VITE_MARKETING_URL` pointed at `https://ruminatebiblememory.com/` or set it to your own HTTPS marketing site. Route your app hostname through a TLS reverse proxy to port `1234` on the Docker host. Set `RUM1N8_PORT` in `.env` to use a different port.
+Set `VITE_APP_URL` to the HTTPS URL of your app, including `/app/`, such as `https://app.example.com/app/`. Keep `VITE_MARKETING_URL` pointed at `https://ruminatebiblememory.com/` or set it to your own HTTPS marketing site. Point a TLS reverse proxy at `127.0.0.1:1234` on the Docker host. If your TLS reverse proxy runs on another host or Docker network, set `RUM1N8_BIND_ADDRESS` and `RUM1N8_PORT` to the host address and port it can reach. Restrict that HTTP listener to your TLS reverse proxy.
 
-Build and start the app, then check the health endpoint on your configured port.
+Build and start the app and its WebDAV proxy together, then check the app health endpoint.
 
 ```bash
-docker compose up -d --build
+docker compose up -d --build --wait
 curl -fsS http://127.0.0.1:1234/health
 ```
 
 Open the HTTPS app URL. To update, pull the desired revision and run `docker compose up -d --build` again. Rebuild after changing any `VITE_*` settings because they are written into the app at build time.
 
-- **WebDAV.** By default the browser connects directly to each user's WebDAV server, which must allow requests from your app origin. To use a separate proxy instead, set `VITE_WEBDAV_PROXY_URL` to its HTTPS endpoint ending in `/api/webdav` and allow your app origin at the proxy.
+- **WebDAV.** The app uses the bundled proxy at `/api/webdav` on its own origin. Only the app publishes a host port. Users enter their own public HTTPS WebDAV server URLs and credentials in Sync settings. The proxy blocks private and special-use destinations. Add any globally routed LAN prefixes or public ingress addresses that route back inside to `WEBDAV_BLOCKED_NETWORKS`, as described under [Standalone WebDAV deployment](#standalone-webdav-deployment).
+	- Set `VITE_WEBDAV_PROXY_URL=` in `.env` to connect directly from the browser. The WebDAV server must allow requests from your app origin. To use a separate proxy instead, set `VITE_WEBDAV_PROXY_URL` to its HTTPS endpoint ending in `/api/webdav` and allow your app origin there.
 - **Google Drive.** Set `VITE_GOOGLE_CLIENT_ID` and `VITE_GOOGLE_CLIENT_SECRET` for your app and register its `/gdrive-callback.html` URL with Google.
 - **Umami.** To connect to an existing instance, set `VITE_UMAMI_SCRIPT_URL` and `VITE_UMAMI_WEBSITE_ID`. Leave them unset to build without analytics.
 

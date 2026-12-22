@@ -124,9 +124,9 @@ Built-in voice input has been removed; Read Aloud still uses browser speech synt
 `npm run test:pwa-upgrade` seeds small legacy model caches and checks their removal, unrelated cache/settings preservation, and offline reload. Use the [self-hosting configuration](hosting.md#self-hosting-with-docker) to build the current app image and pass its name to the check.
 
 ```bash
-docker compose build
-docker build -f Dockerfile.proxy -t rum1n8-proxy:local .
-NEW_APP_IMAGE="$(docker compose config --images)" npm run test:pwa-upgrade
+docker compose -p rum1n8-upgrade-check build
+PROXY_IMAGE=rum1n8-upgrade-check-rum1n8-proxy \
+  NEW_APP_IMAGE=rum1n8-upgrade-check-rum1n8-app npm run test:pwa-upgrade
 ```
 
 The default old image also exercises the earlier marketing-cache migration. To test a pre-removal image that already has separate app/site builds, set `OLD_APP_IMAGE` to its immutable image SHA, `OLD_APP_PLATFORM` to its platform, and `EXPECT_OLD_MARKETING_CACHE=0`. Run the default scenario separately.
