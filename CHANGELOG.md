@@ -1,3 +1,10 @@
+# [1.70.0](https://github.com/timunrau/rum1n8/compare/v1.69.3...v1.70.0) (2026-12-22)
+
+
+### Features
+
+* bundle the WebDAV proxy for Docker self-hosting ([2b49622](https://github.com/timunrau/rum1n8/commit/2b4962227d4d0004d117cae204662006bfc648b5))
+
 ## [1.69.3](https://github.com/timunrau/rum1n8/compare/v1.69.2...v1.69.3) (2026-12-22)
 
 
