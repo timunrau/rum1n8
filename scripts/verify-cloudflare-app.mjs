@@ -55,6 +55,14 @@ for (const path of ['/not-a-real-page', '/assets/missing.js', '/voice-model/']) 
   assert.equal((await request(path)).status, 404, path)
 }
 
+if (new URL(origin).hostname === 'rum1n8.unrau.xyz') {
+  const http = new URL('/app/?view=stats&from=old', origin)
+  http.protocol = 'http:'
+  const response = await request(http)
+  assert.equal(response.status, 301, 'HTTP should redirect to HTTPS')
+  assert.equal(response.headers.get('location'), new URL(http.pathname + http.search, origin).href)
+}
+
 const legacy = await request('/api/webdav/dav/', { method: 'PROPFIND' })
 assert.equal(legacy.status, 400, 'The legacy WebDAV request should reach the proxy without a target')
 assert.equal((await legacy.json()).error, 'WebDAV target is required')

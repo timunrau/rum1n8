@@ -57,6 +57,8 @@ The `deploy-app` job packages the frontend files from the verified SHA-tagged im
 
 The `rum1n8.unrau.xyz/*` route is declared in `cloudflare/app/cloudflare.config.ts`. The existing proxied DNS record provides a fallback to Nginx Proxy Manager if the Worker route is removed. The Deploy workflow updates Worker versions using the existing account-level Workers permissions. Applying the route separately requires Workers Routes Write on `unrau.xyz`.
 
+The `rum1n8_require_https` Single Redirect rule on `unrau.xyz` upgrades HTTP requests for `rum1n8.unrau.xyz` at the edge and preserves the original path and query string.
+
 LAN clients need public DNS for `rum1n8.unrau.xyz` to reach the Worker. Remove the pfSense override for that hostname after public verification, then allow clients to refresh their DNS caches.
 
 To verify the public deployment, point the smoke check at the files from the deployed SHA-tagged image:
