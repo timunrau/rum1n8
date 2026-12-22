@@ -1,13 +1,16 @@
 services:
   rum1n8-app:
-    image: ghcr.io/timunrau/rum1n8-app:latest
-    container_name: rum1n8-app
+    build:
+      context: .
+      dockerfile: Dockerfile.app
+      args:
+        VITE_APP_URL: "${VITE_APP_URL:?Set VITE_APP_URL in .env}"
+        VITE_MARKETING_URL: "${VITE_MARKETING_URL:?Set VITE_MARKETING_URL in .env}"
+        VITE_GOOGLE_CLIENT_ID: "${VITE_GOOGLE_CLIENT_ID:-}"
+        VITE_GOOGLE_CLIENT_SECRET: "${VITE_GOOGLE_CLIENT_SECRET:-}"
+        VITE_UMAMI_SCRIPT_URL: "${VITE_UMAMI_SCRIPT_URL:-}"
+        VITE_UMAMI_WEBSITE_ID: "${VITE_UMAMI_WEBSITE_ID:-}"
+        VITE_WEBDAV_PROXY_URL: "${VITE_WEBDAV_PROXY_URL:-}"
     ports:
-      - "1234:80"
+      - "${RUM1N8_PORT:-1234}:80"
     restart: unless-stopped
-    healthcheck:
-      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://127.0.0.1/health"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 40s

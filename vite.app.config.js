@@ -62,7 +62,7 @@ export default defineConfig(({ mode }) => {
       },
     },
     test: {
-      exclude: ['e2e/**', '**/e2e/**', 'node_modules/**', 'android-twa/**', '.claude/**'],
+      exclude: ['e2e/**', '**/e2e/**', 'node_modules/**', 'android-twa/**'],
     },
     build: {
       outDir: 'dist-app',

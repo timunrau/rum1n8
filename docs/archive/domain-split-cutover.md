@@ -1,6 +1,6 @@
 # One-Time Domain Cutover
 
-This runbook records the original Docker rollout. See [Hosting Notes](hosting.md) for the current app and proxy layout and [Cloudflare Marketing Site](cloudflare-marketing-site.md) for the current marketing deployment.
+This runbook records the original Docker rollout. See [Hosting Notes](../hosting.md) for the current app and proxy layout and [Cloudflare Marketing Site](../cloudflare-marketing-site.md) for the current marketing deployment.
 
 Use this runbook once to replace the original combined container with the app, marketing, and WebDAV containers. It accepts a short outage so the change can use ordinary Compose commands.
 

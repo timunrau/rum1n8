@@ -57,7 +57,7 @@ Read it aloud each day.
 - Add images with `![Alt text](/images/example.svg)` and put the image file in `site/images/`. The build copies referenced images into the output.
 - Standard Markdown works for links, lists, and blockquotes. To cite a Scripture quote, put `> — Joshua 1:8 BSB` in its own paragraph within the blockquote. Interactive controls such as the importer and the analytics checkbox use named build-time components on standalone `::: component-name` lines.
 
-Run `npm run dev:site` to preview edits and new pages locally at `http://127.0.0.1:5174/`. The example builds to `dist-site/guides/memorize-a-psalm/index.html` and is listed automatically in the sitemap. The normal deployment builds the Markdown from the repository when it publishes the marketing image. For manual hosting, run `npm run build:site` with the public URLs documented in [Hosting notes](hosting.md) and upload the contents of `dist-site/`.
+Run `npm run dev:site` to preview edits and new pages locally at `http://127.0.0.1:5174/`. The example builds to `dist-site/guides/memorize-a-psalm/index.html` and is listed automatically in the sitemap. The Deploy workflow builds the Markdown from the release checkout and publishes it to the marketing Worker. For manual hosting, run `npm run build:site` with the public URLs documented in [Hosting notes](hosting.md) and upload the contents of `dist-site/`.
 
 When marketing Umami is configured, all generated pages use the same marketing website ID and honour the opt-out on `/privacy/` in that browser.
 
@@ -121,7 +121,15 @@ Production builds need the documented public URL environment from [hosting.md](h
 
 Built-in voice input has been removed; Read Aloud still uses browser speech synthesis. Keep the small voice-model cleanup in `src/migrate-storage.js` permanently so dormant installs can skip releases and still remove their downloads. It silently deletes only `ruminate-voice-model-*` caches on startup and foreground, retries failures later, and preserves Bible caches and app data. Settings normalization also ignores the retired `voicePracticeEnabled` key from older clients and backups without changing settings timestamps. Cleanup begins once the updated app runs; offline installs still running an older release keep their download until they update.
 
-`npm run test:pwa-upgrade` seeds small legacy model caches and checks their removal, unrelated cache/settings preservation, and offline reload. Its default old image also exercises the earlier marketing-cache migration. To test a pre-removal image that already has separate app/site builds, set `OLD_APP_IMAGE` to its immutable image SHA, `OLD_APP_PLATFORM` to its platform, and `EXPECT_OLD_MARKETING_CACHE=0`; retain the default scenario as a separate check.
+`npm run test:pwa-upgrade` seeds small legacy model caches and checks their removal, unrelated cache/settings preservation, and offline reload. Use the [self-hosting configuration](hosting.md#self-hosting-with-docker) to build the current app image and pass its name to the check.
+
+```bash
+docker compose build
+docker build -f Dockerfile.proxy -t rum1n8-proxy:local .
+NEW_APP_IMAGE="$(docker compose config --images)" npm run test:pwa-upgrade
+```
+
+The default old image also exercises the earlier marketing-cache migration. To test a pre-removal image that already has separate app/site builds, set `OLD_APP_IMAGE` to its immutable image SHA, `OLD_APP_PLATFORM` to its platform, and `EXPECT_OLD_MARKETING_CACHE=0`. Run the default scenario separately.
 
 ## WebDAV development
 

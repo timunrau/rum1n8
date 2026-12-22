@@ -1,5 +1,7 @@
 # Standalone WebDAV proxy handoff
 
+This handoff records the original proxy rollout. See the [hosting notes](../hosting.md#standalone-webdav-deployment) for current operations.
+
 **Status as of 2026-12-21.** The standalone proxy is live and verified at `https://webdav-proxy.unrau.xyz/api/webdav`. Ruminate’s production frontend still uses its existing app-domain `/api/webdav` route and the legacy proxy in the `rum1n8` Compose project. The frontend changes are implemented and tested locally. They remain uncommitted on `main` at `2602c5e`, so review and preserve the working-tree changes when taking over.
 
 ## Live deployment
@@ -16,7 +18,7 @@
 
 ## Pending frontend rollout
 
-1. Review the existing changes on `main`. See the [hosting notes](hosting.md#standalone-webdav-deployment) for the deployment sequence. Use the Node version pinned in `.nvmrc` and run the required checks before committing or pushing.
+1. Review the existing changes on `main`. Use the Node version pinned in `.nvmrc` and run the required checks before committing or pushing.
 2. Before publishing the frontend, configure Nginx Proxy Manager to forward the old `https://rum1n8.unrau.xyz/api/webdav` path and subpaths to the standalone proxy. Preserve the request path, method, headers, and body. Verify sync from an older app build before switching the frontend.
 3. Set the GitHub Actions repository variable `VITE_WEBDAV_PROXY_URL=https://webdav-proxy.unrau.xyz/api/webdav` before pushing the release. The Deploy workflow checks this variable before semantic-release. Verify connection, download, upload, and saved settings from the updated production PWA. Keep the old endpoint until legacy traffic drops off.
 4. Move the frontend to Cloudflare Workers Static Assets later using the same app origin and `/app/` URL. Carry over the app routing and cache rules, the exact Google Drive callback, the service worker and manifest, and Android asset links. Before removing `/home/tu/docker/rum1n8`, account for the marketing container and Umami Compose deployment, which also use that folder.

@@ -2,17 +2,15 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
 const compose = readFileSync(new URL('../docker-compose.yml', import.meta.url), 'utf8')
-const proxyCompose = readFileSync(new URL('../docker-compose.webdav.yml', import.meta.url), 'utf8')
 const appDockerfile = readFileSync(new URL('../Dockerfile.app', import.meta.url), 'utf8')
-const cutover = readFileSync(new URL('../docs/domain-split-cutover.md', import.meta.url), 'utf8')
+const cutover = readFileSync(new URL('../docs/archive/domain-split-cutover.md', import.meta.url), 'utf8')
 const hosting = readFileSync(new URL('../docs/hosting.md', import.meta.url), 'utf8')
 
 describe('deployment operations documentation', () => {
   it('operates the WebDAV proxy in a separate Compose project', () => {
     expect(compose).not.toContain('webdav-proxy')
-    expect(proxyCompose).toContain('  webdav-proxy:')
     expect(cutover).not.toMatch(/^docker compose .*rum1n8-proxy/m)
-    expect(hosting).toContain('docker compose -f docker-compose.webdav.yml logs -f webdav-proxy')
+    expect(hosting).toContain('docker compose -f /home/tu/docker/webdav-proxy/docker-compose.yml logs -f')
   })
 
   it('keeps one-time migration instructions out of persistent hosting notes', () => {
@@ -35,9 +33,7 @@ describe('deployment operations documentation', () => {
   })
 
   it('probes Nginx over IPv4 so Alpine health checks match its listen socket', () => {
-    for (const deploymentFile of [compose, appDockerfile]) {
-      expect(deploymentFile).toContain('http://127.0.0.1/health')
-      expect(deploymentFile).not.toContain('http://localhost/health')
-    }
+    expect(appDockerfile).toContain('http://127.0.0.1/health')
+    expect(appDockerfile).not.toContain('http://localhost/health')
   })
 })
