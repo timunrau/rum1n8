@@ -1,3 +1,10 @@
+## [1.70.2](https://github.com/timunrau/rum1n8/compare/v1.70.1...v1.70.2) (2026-12-23)
+
+
+### Bug Fixes
+
+* reveal Master mode dashes when typing starts ([2a4d8d5](https://github.com/timunrau/rum1n8/commit/2a4d8d55f1064570095256f2864e468fed5c1811))
+
 ## [1.70.1](https://github.com/timunrau/rum1n8/compare/v1.70.0...v1.70.1) (2026-12-22)
 
 
