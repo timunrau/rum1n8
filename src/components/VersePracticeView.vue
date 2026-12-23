@@ -129,7 +129,7 @@
                   >{{ segment.text }}</span><span class="text-word-unrevealed">{{ word.separatorAfter || '' }}</span>
                 </template>
                 <template v-else>
-                  <span :class="word.incorrect ? 'text-word-incorrect' : (word.isReferenceUnit ? 'text-text-primary' : 'text-text-primary font-semibold')">{{ getPartialWordText(word) }}</span><span class="word-blank text-transparent">{{ getRemainingPartText(word) }}</span><span :class="word.isReferenceUnit ? 'text-word-unrevealed' : 'text-word-unrevealed word-separator--pending'">{{ word.separatorAfter || '' }}</span>
+                  <span :class="word.incorrect ? 'text-word-incorrect' : (word.isReferenceUnit ? 'text-text-primary' : 'text-text-primary font-semibold')">{{ getPartialWordText(word) }}</span><span class="word-blank text-transparent">{{ getRemainingPartText(word) }}</span><span class="text-word-unrevealed">{{ word.separatorAfter || '' }}</span>
                 </template>
               </template>
               <span v-else>

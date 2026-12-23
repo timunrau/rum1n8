@@ -16,7 +16,7 @@ test.beforeEach(async ({ page }) => {
   await page.reload()
 })
 
-test.describe('mobile memorization completion', () => {
+test.describe('mobile memorization', () => {
   test.use({
     viewport: { width: 393, height: 851 },
     isMobile: true,
@@ -59,6 +59,44 @@ test.describe('mobile memorization completion', () => {
     await page.getByRole('button', { name: /Continue to Memorize/i }).tap()
     await expect(page.locator('.mode-chip[aria-current="step"]')).toContainText('Memorize')
     await expect(input).toBeFocused()
+  })
+
+  test('Master hides dash separators until the preceding word is typed', async ({ page }) => {
+    const dashMarks = ['-', '--', '\u2010', '\u2011', '\u2012', '\u2013', '\u2014', '\u2015']
+    const separators = dashMarks.flatMap(dash => [dash, ` ${dash}`, `${dash} `, ` ${dash} `])
+    const verse = [{
+      ...sampleVerses[0],
+      id: 'dash-master-hidden-lines',
+      reference: 'Test 3:2',
+      content: separators.map(separator => `well${separator}being`).join(' '),
+      memorizationStatus: 'memorized',
+    }]
+    const collections = [{ id: 'c1', name: 'Test', description: '', createdAt: new Date().toISOString(), lastModified: new Date().toISOString() }]
+    await seedStorage(page, verse, collections)
+    await seedAppSettings(page, { showMasterPlaceholderLines: false })
+    await page.reload()
+    await gotoApp(page, '?view=collections')
+    await page.getByText('All Verses').tap()
+    await page.getByText('Test 3:2').first().tap()
+    await page.getByText('Master', { exact: true }).tap()
+
+    await expect(page.locator('#letter-input-memorize')).toBeFocused()
+    const dashWords = separators.map((_, index) => page.locator(`#practice-word-${index * 2}`))
+    for (const [index, separator] of separators.entries()) {
+      const pendingDash = dashWords[index].getByText(separator.trim(), { exact: true })
+      await expect(pendingDash).toBeAttached()
+      await expect(pendingDash).toBeHidden()
+    }
+
+    for (const [index, separator] of separators.entries()) {
+      await expect(dashWords[index].getByText(separator.trim(), { exact: true })).toBeHidden()
+      await page.keyboard.insertText('w')
+      const revealedWord = dashWords[index].getByText(`well${separator}`, { exact: true })
+      await expect(revealedWord).toBeVisible()
+      await expect(revealedWord).toHaveJSProperty('textContent', `well${separator}`)
+      await page.keyboard.insertText('b')
+    }
+    await expect(page.getByText('Mastered').first()).toBeVisible()
   })
 })
 
@@ -579,42 +617,6 @@ test('memorize mode: retry flips hidden words', async ({ page }) => {
   // After retry (count=2): pattern flips → index 0 visible, index 1 hidden
   await expect(page.locator('#practice-word-0 .text-transparent')).not.toBeAttached()
   await expect(page.locator('#practice-word-1 .text-transparent')).toBeAttached()
-})
-
-test('master mode: hides dash separators with placeholder lines until word is revealed', async ({ page }) => {
-  const verseWithDash = [
-    {
-      ...sampleVerses[0],
-      id: 'dash-master-hidden-lines',
-      reference: 'Test 3:2',
-      content: 'X—Y',
-      memorizationStatus: 'memorized',
-    },
-  ]
-  const collections = [{ id: 'c1', name: 'Test', description: '', createdAt: new Date().toISOString(), lastModified: new Date().toISOString() }]
-  await seedStorage(page, verseWithDash, collections)
-  await seedAppSettings(page, { showMasterPlaceholderLines: false })
-  await page.reload()
-  await gotoApp(page, '?view=collections')
-  await expect(page.getByText('All Verses')).toBeVisible({ timeout: 5000 })
-  await page.getByText('All Verses').click()
-  await page.waitForTimeout(500)
-  await page.getByText('Test 3:2').first().click()
-
-  await page.getByText('Master').click()
-  await page.waitForTimeout(200)
-  await expect(page.locator('.practice-swipe-panel--active')).toHaveClass(/practice-swipe-panel--hide-placeholder-lines/)
-  await expect(page.locator('#practice-word-0 .word-separator--pending')).toBeHidden()
-
-  await page.locator('#letter-input-memorize').focus()
-  await page.keyboard.type('x', { delay: 50 })
-  await expect(page.locator('#practice-word-0')).toContainText('X—')
-  await expect(page.locator('#practice-word-0 .word-separator--pending')).toHaveCount(0)
-  await expect(page.locator('#practice-word-1 .word-separator--pending')).toBeAttached()
-
-  await page.keyboard.type('y', { delay: 50 })
-  await page.waitForTimeout(200)
-  await expect(page.getByText('Mastered').first()).toBeVisible({ timeout: 3000 })
 })
 
 test('master mode: verse with dash treats parts as separate words', async ({ page }) => {
